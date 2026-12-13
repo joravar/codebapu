@@ -517,3 +517,9 @@ select option {
   color: var(--vscode-editorWarning-foreground);
   opacity: 1;
 }
+
+.approval .hint {
+  margin-top: 4px;
+  font-size: 0.9em;
+  opacity: 0.75;
+}

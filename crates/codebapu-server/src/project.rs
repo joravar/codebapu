@@ -5,18 +5,19 @@
 //!   index/status     {}                            -> IndexStatus
 //!   index/update     {paths?, embeddingModel?}     -> IndexStatus   (notifies index/progress {done, total})
 //!   index/search     {query, k?}                   -> [Hit]
-//!   agent/run        {model, messages, overlays?, maxSteps?, commandApproval?, allowedCommands?}
+//!   agent/run        {model, messages, overlays?, maxSteps?, commandApproval?, allowedCommands?,
+//!                     trustFileCommands?}
 //!                    -> {text, finishReason}
 //!                    notifies agent/event {runId, event}; asks the editor
 //!                    agent/approveEdit {runId, edit} and
-//!                    agent/approveCommand {runId, command} -> {approved}
+//!                    agent/approveCommand {runId, command, prefixes} -> {approved}
 
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use futures::StreamExt;
 use codebapu_core::{
-    agent::DEFAULT_MAX_STEPS,
+    agent::{command_prefixes, DEFAULT_MAX_STEPS},
     edit_messages, extract_code, git,
     index::{normalized, query_text, UpdateHooks},
     ChatRequest, Delta, EditRequest,
@@ -71,6 +72,9 @@ struct AgentParams {
     /// Extra command prefixes that run without asking.
     #[serde(default)]
     allowed_commands: Vec<String>,
+    /// Edits are auto-applied: also run file commands inside the workspace without asking.
+    #[serde(default)]
+    trust_file_commands: bool,
 }
 
 async fn workspace(st: &State) -> Result<Arc<Workspace>, String> {
@@ -120,7 +124,7 @@ impl AgentHost for EditorHost {
     }
 
     async fn approve_command(&self, command: &str) -> Result<bool, String> {
-        let r = ask_client(&self.st, &self.tx, "agent/approveCommand", json!({ "runId": self.run, "command": command })).await?;
+        let r = ask_client(&self.st, &self.tx, "agent/approveCommand", json!({ "runId": self.run, "command": command, "prefixes": command_prefixes(command) })).await?;
         Ok(r.get("approved").and_then(Value::as_bool).unwrap_or(false))
     }
 
@@ -211,6 +215,7 @@ async fn run_agent(st: Arc<State>, tx: Out, run: Value, p: AgentParams) -> Resul
         max_steps: p.max_steps.unwrap_or(DEFAULT_MAX_STEPS).min(1000),
         ask_every_command: p.command_approval.as_deref() == Some("always"),
         allowed_commands: &p.allowed_commands,
+        trust_file_commands: p.trust_file_commands,
     };
     let text = agent.run(p.messages).await?;
     Ok(json!({ "text": text, "finishReason": "stop" }))

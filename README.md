@@ -187,19 +187,24 @@ progress; click it to update.
 Switch the composer from **Ask** to **Agent** and describe a change. The
 engine gives the model these tools: `list_files`, `read_file` (numbered
 lines, in ranges), `search_text` (regex), `search_code` (the index),
-`edit_file` (replace one exact, unique passage), `write_file` (new files
-only) and `run_command` (120 s limit, output tail). Every edit opens a diff
+`edit_file` (replace one exact, unique passage), `write_file` (create or
+rewrite a file) and `run_command` (120 s limit, output tail). Every edit opens a diff
 and waits for **Apply** or **Reject**. Commands that only read, build, test
 or lint (`git status`, `git diff`, `cargo test`, `npm test`, `pytest`, `tsc`,
 `ls`, `grep`, ...) run at once; anything else (deleting files, installs,
 network tools, `git commit`/`push`/`reset`, writing files with `>`, nested
-`$(...)`) waits for **Run** or **Skip**. Set `codebapu.agent.commandApproval`
-to `always` to be asked every time, or add your own safe commands to
-`codebapu.agent.allowedCommands`. Steps show in the chat as they happen; **Stop** ends the run.
+`$(...)`) waits for **Run**, **Always allow** or **Skip**. **Always allow**
+adds the command's prefix (e.g. `npm install`) to the workspace's
+`codebapu.agent.allowedCommands`, so it never asks for it again; you can also
+edit that list by hand. Set `codebapu.agent.commandApproval` to `always` to be
+asked every time. The agent changes files with its edit tools, not the shell:
+`write_file` creates a file or rewrites a whole one, as a reviewable diff. Steps show in the chat as they happen; **Stop** ends the run.
 To skip the review of edits, tick **auto-apply edits** next to the mode
 switch (`codebapu.agent.autoApproveEdits`): each edit is then applied at once
 and shown in the chat with **View diff** and **Undo** (Undo restores the file
-if it still holds what the agent wrote). The
+if it still holds what the agent wrote). With auto-apply on, file commands
+inside the workspace (`del`, `mkdir`, `copy`, `move`, `echo > file`) also run
+without asking; paths outside it, `..`, and the `.git` folder still ask. The
 agent reads unsaved editor text, stops after `codebapu.agent.maxSteps` (100;
 `0` for no limit) tool-calling turns, and refuses a call repeated three times unchanged. Its
 `get_problems` tool reads the editor's Problems (compiler and linter results),

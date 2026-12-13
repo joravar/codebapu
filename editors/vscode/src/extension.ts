@@ -248,6 +248,24 @@ function autoApproveEdits(): boolean {
   return vscode.workspace.getConfiguration('codebapu.agent').get<boolean>('autoApproveEdits', false);
 }
 
+function allowedCommands(): string[] {
+  return vscode.workspace.getConfiguration('codebapu.agent').get<string[]>('allowedCommands', []);
+}
+
+/** "Always allow": adds command prefixes to the workspace's allow-list. */
+async function allowCommands(prefixes: string[]) {
+  const cfg = vscode.workspace.getConfiguration('codebapu.agent');
+  const current = allowedCommands();
+  const add = prefixes.filter((p) => !current.some((c) => c.toLowerCase() === p.toLowerCase()));
+  if (!add.length) return;
+  const target = vscode.workspace.workspaceFolders?.length
+    ? vscode.ConfigurationTarget.Workspace
+    : vscode.ConfigurationTarget.Global;
+  const inspected = cfg.inspect<string[]>('allowedCommands');
+  const base = (target === vscode.ConfigurationTarget.Workspace ? inspected?.workspaceValue : inspected?.globalValue) ?? [];
+  await cfg.update('allowedCommands', [...base, ...add], target);
+}
+
 function saveHistoryEnabled(): boolean {
   return vscode.workspace.getConfiguration('codebapu.chat').get<boolean>('saveHistory', true);
 }
@@ -275,7 +293,10 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
   private conv: { id?: string; messages: StoredMessage[] } = { messages: [] };
   private saving: Promise<unknown> = Promise.resolve();
   private running: { id: number; engine: Engine } | undefined;
-  private readonly approvals = new Map<string, { resolve: (ok: boolean) => void; edit?: EditProposal }>();
+  private readonly approvals = new Map<
+    string,
+    { resolve: (ok: boolean) => void; edit?: EditProposal; prefixes?: string[] }
+  >();
   private nextApproval = 0;
   private isReady = false;
   private readyWaiters: (() => void)[] = [];
@@ -355,9 +376,12 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
             () => this.post({ type: 'symbols', query: m.query, items: [] }),
           );
           break;
-        case 'approve':
-          this.approvals.get(m.id)?.resolve(!!m.approved);
+        case 'approve': {
+          const pending = this.approvals.get(m.id);
+          if (m.always && pending?.prefixes?.length) void allowCommands(pending.prefixes);
+          pending?.resolve(!!m.approved);
           break;
+        }
         case 'showDiff': {
           const edit = this.approvals.get(m.id)?.edit ?? this.applied.get(m.id);
           if (edit) void this.proposals.show(edit);
@@ -708,6 +732,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
       maxSteps: cfg.get<number>('maxSteps', 100),
       commandApproval: cfg.get<string>('commandApproval', 'risky'),
       allowedCommands: cfg.get<string[]>('allowedCommands', []),
+      trustFileCommands: autoApproveEdits(),
     });
     this.running = { id: run.id, engine: eng };
     const result = await run.done;
@@ -723,11 +748,12 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
     return rules ? `${SYSTEM_PROMPT}\n\nProject rules (from the repository; follow them):\n${rules}` : SYSTEM_PROMPT;
   }
 
-  private askApproval(card: object, edit?: EditProposal): { id: string; answer: Promise<boolean> } {
+  private askApproval(card: object, edit?: EditProposal, prefixes?: string[]): { id: string; answer: Promise<boolean> } {
     const id = `a${this.nextApproval++}`;
     const answer = new Promise<boolean>((resolve) => {
       this.approvals.set(id, {
         edit,
+        prefixes,
         resolve: (ok) => {
           this.approvals.delete(id);
           this.post({ type: 'approvalDone', id, approved: ok });
@@ -799,9 +825,14 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private async approveCommand(p: { runId: number; command: string }) {
+  private async approveCommand(p: { runId: number; command: string; prefixes?: string[] }) {
     if (this.running?.id !== p.runId) return { approved: false };
-    return { approved: await this.askApproval({ kind: 'command', command: p.command }).answer };
+    const prefixes = p.prefixes ?? [];
+    // Allowed with "Always allow" earlier in this run: no need to ask again.
+    const allowed = new Set(allowedCommands().map((c) => c.toLowerCase()));
+    if (prefixes.length && prefixes.every((x) => allowed.has(x.toLowerCase()))) return { approved: true };
+    const card = { kind: 'command', command: p.command, prefixes };
+    return { approved: await this.askApproval(card, undefined, prefixes).answer };
   }
 
   private cancelApprovals() {

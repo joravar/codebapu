@@ -78,6 +78,9 @@ pub struct Agent<'a> {
     pub ask_every_command: bool,
     /// Command prefixes the user has marked safe, on top of the built-in list.
     pub allowed_commands: &'a [String],
+    /// Edits are applied without asking, so simple file commands inside the
+    /// workspace (`del`, `mkdir`, `copy`, `echo > file`...) run without asking too.
+    pub trust_file_commands: bool,
 }
 
 fn schema(props: Value, required: &[&str]) -> Value {
@@ -128,7 +131,7 @@ pub fn tools(with_search: bool) -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "write_file",
-            description: "Create a new file with the given content. Use edit_file to change an existing file. The user approves it.",
+            description: "Create a file, or replace a whole file, with the given content. For small changes to an existing file prefer edit_file. The user approves it.",
             parameters: schema(json!({ "path": { "type": "string" }, "content": { "type": "string" } }), &["path", "content"]),
         },
         ToolSpec {
@@ -164,7 +167,8 @@ pub fn system_prompt(with_search: bool) -> String {
          Rules:\n\
          - Paths are relative to the workspace root.\n\
          - Read a file before editing it. In edit_file, copy old_text exactly from the file, without line numbers, and include enough lines to make it unique.\n\
-         - Use write_file only to create new files.\n\
+         - Use edit_file for small changes and write_file to create a file or rewrite a whole one.\n\
+         - Change files only with edit_file and write_file, never with shell commands (no echo >, del, rm, copy or move to edit files).\n\
          - Make the smallest change that does the job, matching the code's style.\n\
          - After editing, call get_problems on the files you changed and fix what you broke.\n\
          - Commands run in {shell}; use them for builds and tests when useful. The user approves each edit and command; if they reject one, do not retry it unchanged.\n\
@@ -278,7 +282,7 @@ fn label(call: &ToolCall) -> String {
         "search_text" => format!("search text \"{}\"", arg(a, "pattern").unwrap_or("")),
         "search_code" => format!("search code \"{}\"", arg(a, "query").unwrap_or("")),
         "edit_file" => format!("edit {}", arg(a, "path").unwrap_or("?")),
-        "write_file" => format!("create {}", arg(a, "path").unwrap_or("?")),
+        "write_file" => format!("write {}", arg(a, "path").unwrap_or("?")),
         "run_command" => format!("run `{}`", arg(a, "command").unwrap_or("")),
         "get_problems" => format!("check problems in {}", arg(a, "path").filter(|p| !p.is_empty()).unwrap_or("workspace")),
         other => other.to_owned(),
@@ -496,11 +500,11 @@ impl Agent<'_> {
             Err(e) => return Outcome::err(e),
         };
         let rel = self.ws.relative(&abs);
-        let before = self.ws.read_text(&rel).ok();
-        if before.is_some() {
-            return Outcome::err(format!("{rel} already exists; change it with edit_file"));
+        match self.ws.read_text(&rel).ok() {
+            Some(before) if before == content => Outcome::ok(format!("{rel} already has this content."), "unchanged"),
+            Some(before) => self.propose(EditProposal { path: rel, before, after: content.to_owned(), created: false }).await,
+            None => self.propose(EditProposal { path: rel, before: String::new(), after: content.to_owned(), created: true }).await,
         }
-        self.propose(EditProposal { path: rel, before: String::new(), after: content.to_owned(), created: true }).await
     }
 
     async fn propose(&self, edit: EditProposal) -> Outcome {
@@ -523,7 +527,9 @@ impl Agent<'_> {
         let Some(command) = arg(a, "command").map(str::trim).filter(|c| !c.is_empty()) else {
             return Outcome::err("command is required");
         };
-        let ask = self.ask_every_command || command_risk(command, self.allowed_commands).is_some();
+        let ask = self.ask_every_command
+            || (command_risk(command, self.allowed_commands).is_some()
+                && !(self.trust_file_commands && workspace_file_command(command, self.allowed_commands)));
         if ask {
             match self.host.approve_command(command).await {
                 Ok(true) => {}
@@ -587,27 +593,18 @@ const WRITE_FLAGS: &[&str] = &["--fix", "--write", "--allow-dirty", "--output"];
 /// always risky.
 pub fn command_risk(command: &str, allowed: &[String]) -> Option<String> {
     let cmd = command.trim();
-    if cmd.contains('`') || cmd.contains("$(") || cmd.contains("<(") {
+    if nested(cmd) {
         return Some("it runs a nested command".into());
     }
     if cmd.contains('\n') || cmd.contains('\r') {
         return Some("it has several lines".into());
     }
-    // Merging stderr or discarding output is not writing a file.
-    let unredirected = ["2>&1", "1>&2", "2>nul", "2>/dev/null", ">nul", ">/dev/null", "> nul", "> /dev/null"]
-        .iter()
-        .fold(cmd.to_ascii_lowercase(), |s, r| s.replace(r, " "));
+    let unredirected = without_harmless_redirects(cmd);
     if unredirected.contains('>') {
         return Some("it writes output to a file".into());
     }
-    let segments = unredirected
-        .split("&&")
-        .flat_map(|s| s.split("||"))
-        .flat_map(|s| s.split([';', '|', '&']))
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
     let allowed: Vec<String> = allowed.iter().map(|a| a.trim().to_ascii_lowercase()).filter(|a| !a.is_empty()).collect();
-    for segment in segments {
+    for segment in segments(&unredirected) {
         let tokens: Vec<String> = segment.split_whitespace().map(normalize_token).collect();
         let Some(program) = tokens.first() else { continue };
         let matches = |prefix: &str| {
@@ -628,6 +625,113 @@ pub fn command_risk(command: &str, allowed: &[String]) -> Option<String> {
         }
     }
     None
+}
+
+fn nested(cmd: &str) -> bool {
+    cmd.contains('`') || cmd.contains("$(") || cmd.contains("<(")
+}
+
+/// Lower-cased, without redirects that only merge or discard output.
+fn without_harmless_redirects(cmd: &str) -> String {
+    ["2>&1", "1>&2", "2>nul", "2>/dev/null", ">nul", ">/dev/null", "> nul", "> /dev/null"]
+        .iter()
+        .fold(cmd.to_ascii_lowercase(), |s, r| s.replace(r, " "))
+}
+
+/// The parts of a chain: split on `&&`, `||`, `;`, `|` and `&`.
+fn segments(cmd: &str) -> Vec<&str> {
+    cmd.split("&&")
+        .flat_map(|s| s.split("||"))
+        .flat_map(|s| s.split([';', '|', '&']))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Commands that create, copy, move or delete files.
+const FILE_COMMANDS: &[&str] =
+    &["del", "erase", "rm", "rmdir", "rd", "mkdir", "md", "copy", "cp", "move", "mv", "ren", "rename", "touch"];
+
+/// A relative path that stays inside the workspace, and is not the whole
+/// workspace or its `.git` folder.
+fn workspace_path(p: &str) -> bool {
+    let p = p.trim_matches(['"', '\'']);
+    let first = p.split(['/', '\\']).next().unwrap_or("");
+    !p.is_empty()
+        && !p.contains("..")
+        && !p.starts_with(['/', '\\', '~'])
+        && !p.contains([':', '%', '$'])
+        && !matches!(p, "." | "*" | "*.*" | "./" | ".\\" | "./*" | ".\\*")
+        && !first.eq_ignore_ascii_case(".git")
+}
+
+fn is_flag(arg: &str) -> bool {
+    // cmd switches look like /q or /s; a bare / is a path.
+    arg.starts_with('-')
+        || (cfg!(windows) && (2..=3).contains(&arg.len()) && arg.starts_with('/') && arg.as_bytes()[1].is_ascii_alphabetic())
+}
+
+/// True when every part of the command is safe, or a file command (or `cd`,
+/// or a redirect into a file) whose paths all stay inside the workspace.
+pub fn workspace_file_command(command: &str, allowed: &[String]) -> bool {
+    let cmd = command.trim();
+    if nested(cmd) || cmd.contains('\n') || cmd.contains('\r') {
+        return false;
+    }
+    let text = without_harmless_redirects(cmd);
+    segments(&text).into_iter().all(|segment| {
+        let (run, target) = match segment.split_once('>') {
+            Some((run, rest)) => (run.trim(), Some(rest.trim_start_matches('>').trim())),
+            None => (segment, None),
+        };
+        if let Some(target) = target {
+            let mut words = target.split_whitespace();
+            match (words.next(), words.next()) {
+                (Some(t), None) if !t.contains('>') && workspace_path(t) => {}
+                _ => return false,
+            }
+        }
+        let tokens: Vec<&str> = run.split_whitespace().collect();
+        let Some(first) = tokens.first() else { return target.is_some() };
+        let program = normalize_token(first);
+        if program == "cd" || FILE_COMMANDS.contains(&program.as_str()) {
+            return tokens[1..].iter().filter(|a| !is_flag(a)).all(|p| workspace_path(p));
+        }
+        command_risk(run, allowed).is_none()
+    })
+}
+
+/// What "Always allow" would add for a risky command: the program and its
+/// subcommand (`npm install`), for each risky part. Empty when a prefix
+/// cannot cover it (redirects into files, nested commands).
+pub fn command_prefixes(command: &str) -> Vec<String> {
+    let cmd = command.trim();
+    if nested(cmd) || cmd.contains('\n') || cmd.contains('\r') {
+        return vec![];
+    }
+    let text = without_harmless_redirects(cmd);
+    if text.contains('>') {
+        return vec![];
+    }
+    let mut out: Vec<String> = vec![];
+    for segment in segments(&text) {
+        if command_risk(segment, &[]).is_none() {
+            continue;
+        }
+        let tokens: Vec<String> = segment.split_whitespace().map(normalize_token).collect();
+        let Some(program) = tokens.first() else { continue };
+        let mut prefix = program.clone();
+        if let Some(sub) = tokens.get(1)
+            && sub.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && sub.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'))
+        {
+            prefix = format!("{prefix} {sub}");
+        }
+        if !out.contains(&prefix) {
+            out.push(prefix);
+        }
+    }
+    out
 }
 
 /// Lower-cases a token and, for the program, drops its folder and `.exe`.
@@ -779,7 +883,7 @@ Done.");
             done("Changed add to wrap on overflow."),
         ]));
         let host = Host { approve: true, edits: Mutex::new(vec![]), events: Mutex::new(vec![]) };
-        let agent = Agent { provider: &provider, model: "m", ws: &ws, search: None, host: &host, max_steps: 5, ask_every_command: false, allowed_commands: &[] };
+        let agent = Agent { provider: &provider, model: "m", ws: &ws, search: None, host: &host, max_steps: 5, ask_every_command: false, allowed_commands: &[], trust_file_commands: false };
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let answer = rt.block_on(agent.run(vec![AgentMessage::new("user", "make add wrap")])).unwrap();
         assert_eq!(answer, "Changed add to wrap on overflow.");
@@ -804,13 +908,13 @@ Done.");
             done("ok"),
         ]));
         let host = Host { approve: false, edits: Mutex::new(vec![]), events: Mutex::new(vec![]) };
-        let agent = Agent { provider: &provider, model: "m", ws: &ws, search: None, host: &host, max_steps: 5, ask_every_command: false, allowed_commands: &[] };
+        let agent = Agent { provider: &provider, model: "m", ws: &ws, search: None, host: &host, max_steps: 5, ask_every_command: false, allowed_commands: &[], trust_file_commands: false };
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(agent.run(vec![AgentMessage::new("user", "go")])).unwrap();
         let events = host.events.lock().unwrap();
         assert!(events[0].contains("not found"), "{}", events[0]);
         assert!(events[1].contains("outside the workspace"), "{}", events[1]);
-        assert_eq!(events[2], "create src/new.rs: rejected");
+        assert_eq!(events[2], "write src/new.rs: rejected");
         assert!(!dir.join("src/new.rs").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -821,7 +925,7 @@ Done.");
         let same = || call("list_files", json!({}));
         let provider = Script(Mutex::new(vec![same(), same(), same(), same()]));
         let host = Host { approve: true, edits: Mutex::new(vec![]), events: Mutex::new(vec![]) };
-        let agent = Agent { provider: &provider, model: "m", ws: &ws, search: None, host: &host, max_steps: 4, ask_every_command: false, allowed_commands: &[] };
+        let agent = Agent { provider: &provider, model: "m", ws: &ws, search: None, host: &host, max_steps: 4, ask_every_command: false, allowed_commands: &[], trust_file_commands: false };
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let answer = rt.block_on(agent.run(vec![AgentMessage::new("user", "loop")])).unwrap();
         assert!(answer.contains("stopped after 4 steps"), "{answer}");
@@ -876,5 +980,42 @@ Done.");
         let allowed = ["python manage.py check".to_owned()];
         assert_eq!(command_risk("python manage.py check --deploy", &allowed), None);
         assert!(command_risk("python manage.py migrate", &allowed).is_some());
+    }
+
+    #[test]
+    fn trusts_workspace_file_commands() {
+        let none: [String; 0] = [];
+        for ok in [
+            "cd lan_scanner && del Cargo.toml && echo [package] > Cargo.toml",
+            "mkdir src\\bin && copy a.txt src\\bin\\a.txt",
+            "rm -f build/out.o && cargo build",
+            "echo hello >> notes/log.txt",
+            "move old.rs new.rs",
+        ] {
+            assert!(workspace_file_command(ok, &none), "{ok}");
+        }
+        for bad in [
+            "del ..\\secrets.txt",
+            "rm -rf /",
+            "rm -rf .",
+            "del C:\\Windows\\x.dll",
+            "cd .. && del x",
+            "echo x > ~/.bashrc",
+            "rm -rf .git",
+            "npm install && mkdir x",
+            "del %USERPROFILE%\\x",
+            "echo $(whoami) > a.txt",
+        ] {
+            assert!(!workspace_file_command(bad, &none), "{bad}");
+        }
+    }
+
+    #[test]
+    fn suggests_prefixes_to_always_allow() {
+        assert_eq!(command_prefixes("npm install left-pad"), vec!["npm install"]);
+        assert_eq!(command_prefixes("cargo test && git push origin main"), vec!["git push"]);
+        assert_eq!(command_prefixes("python script.py"), vec!["python"]);
+        assert!(command_prefixes("echo x > a.txt").is_empty());
+        assert!(command_prefixes("cargo test").is_empty());
     }
 }

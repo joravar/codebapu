@@ -361,7 +361,7 @@
             "Ask before every command."
           ],
           "default": "risky",
-          "markdownDescription": "When Agent mode asks before running a command. Deleting files, installing packages, network tools, `git commit`/`push`/`reset`, writing files with `>` and nested commands always ask."
+          "markdownDescription": "When Agent mode asks before running a command. Deleting files, installing packages, network tools, `git commit`/`push`/`reset`, writing files with `>` and nested commands ask. With *auto-apply edits* on, file commands inside the workspace (`del`, `mkdir`, `copy`, `move`, `echo > file`) run without asking too. **Always allow** on a command card adds it to `codebapu.agent.allowedCommands`."
         },
         "codebapu.agent.allowedCommands": {
           "type": "array",

@@ -243,6 +243,9 @@ Click for the hardware report.`;
       const pre = el('pre');
       pre.append(el('code', undefined, m.command));
       card.append(pre);
+      if (m.prefixes && m.prefixes.length) {
+        card.append(el('div', 'hint', `Always allow adds: ${m.prefixes.join(', ')}`));
+      }
     }
     const actions = el('div', 'actions');
     const button = (label, cls, fn) => {
@@ -252,8 +255,13 @@ Click for the hardware report.`;
       actions.append(b);
       return b;
     };
-    const answer = (approved) => vscode.postMessage({ type: 'approve', id: m.id, approved });
+    const answer = (approved, always) => vscode.postMessage({ type: 'approve', id: m.id, approved, always });
     button(m.kind === 'edit' ? 'Apply' : 'Run', 'primary', () => answer(true));
+    if (m.kind === 'command' && m.prefixes && m.prefixes.length) {
+      const list = m.prefixes.join(', ');
+      const always = button('Always allow', 'secondary', () => answer(true, true));
+      always.title = `Run it, and from now on run commands starting with ${list} in this workspace without asking`;
+    }
     button(m.kind === 'edit' ? 'Reject' : 'Skip', 'secondary', () => answer(false));
     if (m.kind === 'edit') button('View diff', 'ghost', () => vscode.postMessage({ type: 'showDiff', id: m.id }));
     card.append(actions);
