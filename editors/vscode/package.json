@@ -4,7 +4,38 @@
   "description": "Your Code. Your AI. Your Machine. Offline-first AI coding assistant.",
   "version": "0.1.0",
   "license": "MIT",
-  "publisher": "codebapu",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1F1F1F",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joravar/codebapu.git",
+    "directory": "editors/vscode"
+  },
+  "homepage": "https://github.com/joravar/codebapu#readme",
+  "bugs": {
+    "url": "https://github.com/joravar/codebapu/issues"
+  },
+  "keywords": [
+    "ai",
+    "offline",
+    "local",
+    "ollama",
+    "llm",
+    "copilot",
+    "autocomplete",
+    "code completion",
+    "chat",
+    "agent",
+    "privacy",
+    "nvidia",
+    "nemotron",
+    "qwen"
+  ],
+  "pricing": "Free",
+  "publisher": "sarvaiya",
   "engines": {
     "vscode": "^1.150.0"
   },
@@ -321,7 +352,10 @@
         },
         "codebapu.agent.commandApproval": {
           "type": "string",
-          "enum": ["risky", "always"],
+          "enum": [
+            "risky",
+            "always"
+          ],
           "enumDescriptions": [
             "Run read-only, build, test and lint commands (git status, cargo test, npm test, pytest...) without asking; ask before anything else.",
             "Ask before every command."
@@ -331,7 +365,9 @@
         },
         "codebapu.agent.allowedCommands": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "markdownDescription": "Extra commands Agent mode may run without asking, as prefixes: `python manage.py check` also allows `python manage.py check --deploy`."
         },
