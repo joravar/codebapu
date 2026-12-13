@@ -592,6 +592,21 @@ const WRITE_FLAGS: &[&str] = &["--fix", "--write", "--allow-dirty", "--output"];
 /// `|`, `&`) must be safe; redirects into files and command substitution are
 /// always risky.
 pub fn command_risk(command: &str, allowed: &[String]) -> Option<String> {
+    risk(command, allowed, false)
+}
+
+/// Fixers and formatters: they change only the project's own source files.
+const FIX_COMMANDS: &[&str] = &[
+    "cargo fmt", "cargo fix", "cargo clippy --fix", "rustfmt",
+    "npx prettier", "prettier", "npx eslint", "eslint", "npm run format", "npm run fix", "npm run lint:fix",
+    "npm run lint -- --fix", "yarn format", "pnpm format", "npx biome", "biome",
+    "black", "isort", "ruff format", "ruff check", "autopep8", "python -m black", "python -m isort", "python -m ruff",
+    "gofmt", "go fmt", "goimports", "dotnet format", "swift-format", "clang-format", "mix format", "rubocop",
+];
+
+/// `command_risk`, where `allow_writes` also accepts fixers and formatters
+/// and flags such as `--fix` (edits are being applied without asking).
+fn risk(command: &str, allowed: &[String], allow_writes: bool) -> Option<String> {
     let cmd = command.trim();
     if nested(cmd) {
         return Some("it runs a nested command".into());
@@ -615,8 +630,14 @@ pub fn command_risk(command: &str, allowed: &[String]) -> Option<String> {
         if allowed.iter().any(|a| matches(a)) {
             continue;
         }
+        if allow_writes && FIX_COMMANDS.iter().any(|s| matches(s)) {
+            continue;
+        }
         if !SAFE_COMMANDS.iter().any(|s| matches(s)) {
             return Some(format!("`{program}` is not on the list of safe commands"));
+        }
+        if allow_writes {
+            continue;
         }
         if let Some(flag) = tokens.iter().skip(1).find(|t| {
             WRITE_FLAGS.iter().any(|f| t.as_str() == *f || t.starts_with(&format!("{f}=")))
@@ -725,7 +746,7 @@ pub fn workspace_file_command(command: &str, allowed: &[String]) -> bool {
         if program == "cd" || FILE_COMMANDS.contains(&program.as_str()) {
             return tokens[1..].iter().filter(|a| !is_flag(a)).all(|p| workspace_path(p));
         }
-        command_risk(run, allowed).is_none()
+        risk(run, allowed, true).is_none()
     })
 }
 
@@ -1062,5 +1083,49 @@ Done.");
         // Outside the quotes, the pipe and redirect still count.
         assert!(command_risk(r#"grep "x" src | rm -rf build"#, &none).is_some());
         assert!(command_risk(r#"echo "a|b" > out.txt"#, &none).is_some());
+    }
+
+    #[test]
+    fn everyday_commands() {
+        let none: [String; 0] = [];
+        // Never ask.
+        for safe in [
+            "cargo build -p lan_scanner",
+            "cargo run --bin lan_scanner -- --help",
+            "cargo clippy --all-targets -- -D warnings",
+            "cargo test 2>&1 | findstr /i error",
+            "cd lan_scanner && cargo check",
+            "cargo build 2>&1 | head -50",
+            "git diff HEAD~1 --stat",
+            "dir /s /b *.rs",
+            r"type src\main.rs",
+            "where cargo",
+            "npm run build 2>&1",
+            "python -m pytest -x -q",
+            "go test ./...",
+        ] {
+            assert_eq!(command_risk(safe, &none), None, "{safe}");
+        }
+        // With auto-apply edits on: fixers, formatters and file commands in the project.
+        for edit in [
+            r#"cargo clippy --fix --bin "lan_scanner" -p lan_scanner -- 2>&1"#,
+            "cargo clippy --fix --allow-dirty --allow-staged",
+            "cargo fmt",
+            "cargo fmt --all",
+            "cd lan_scanner && cargo fmt && cargo build",
+            "npx prettier --write src",
+            "npx eslint --fix .",
+            "black .",
+            "ruff check --fix",
+            "go fmt ./...",
+            r"mkdir src\scanner && cargo check",
+        ] {
+            assert!(command_risk(edit, &none).is_some(), "asks without auto-apply: {edit}");
+            assert!(workspace_file_command(edit, &none), "{edit}");
+        }
+        // Always ask.
+        for risky in ["cargo add tokio", "cargo install ripgrep", "npm install", "cargo fmt && git push", "cargo publish"] {
+            assert!(!workspace_file_command(risky, &none), "{risky}");
+        }
     }
 }

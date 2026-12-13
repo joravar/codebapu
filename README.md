@@ -204,7 +204,9 @@ switch (`codebapu.agent.autoApproveEdits`): each edit is then applied at once
 and shown in the chat with **View diff** and **Undo** (Undo restores the file
 if it still holds what the agent wrote). With auto-apply on, file commands
 inside the workspace (`del`, `mkdir`, `copy`, `move`, `echo > file`) also run
-without asking; paths outside it, `..`, and the `.git` folder still ask. The
+without asking, and so do fixers and formatters (`cargo clippy --fix`,
+`cargo fmt`, `eslint --fix`, `prettier --write`, `black`...); paths outside
+it, `..`, and the `.git` folder still ask. The
 agent reads unsaved editor text, stops after `codebapu.agent.maxSteps` (100;
 `0` for no limit) tool-calling turns, and refuses a call repeated three times unchanged. Its
 `get_problems` tool reads the editor's Problems (compiler and linter results),

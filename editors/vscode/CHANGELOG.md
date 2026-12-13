@@ -2,6 +2,7 @@
 
 ## 0.1.2
 
+- With auto-apply edits on, fixers and formatters (`cargo clippy --fix`, `cargo fmt`, `eslint --fix`, `prettier --write`, `black`, `ruff`, `go fmt`...) run without asking, like other edits.
 - Commands with `|`, `&&` or `>` inside quotes (e.g. `cargo check 2>&1 | grep -E "(warning|error)"`) no longer ask for approval by mistake.
 - Ghost text in the chat box: after each answer, CodeBapu suggests your likely next message; press Tab to use it (`codebapu.chat.suggestNext`).
 
