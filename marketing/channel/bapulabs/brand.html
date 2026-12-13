@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;overflow:hidden;background:#0d0f14;font-family:'Segoe UI Variable Display','Segoe UI',sans-serif;color:#e8e8ea}
+  .bg{position:absolute;inset:0;background:
+    radial-gradient(38% 55% at 75% 35%,rgba(255,122,47,.30),transparent 70%),
+    radial-gradient(40% 55% at 18% 80%,rgba(124,92,255,.22),transparent 70%),
+    linear-gradient(160deg,#12151c,#0a0b0f)}
+  .grid{position:absolute;inset:0;opacity:.07;background-image:linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px);background-size:64px 64px}
+  .abs{position:absolute;display:flex;align-items:center}
+  h1{margin:0;font-weight:900;letter-spacing:-3px;line-height:1}
+  .o{background:linear-gradient(90deg,#ff8a3d,#ff5a2a);-webkit-background-clip:text;color:transparent}
+  .tag{font-weight:600;color:#a3a8b0}
+  .pill{display:inline-block;border:2px solid rgba(255,255,255,.16);border-radius:999px;padding:8px 28px;margin:0 8px;font-weight:600;background:rgba(255,255,255,.05)}
+  svg{display:block}
+</style></head><body><div class="bg"></div><div class="grid"></div><div id="c"></div>
+<script>
+// The mark: a lab flask holding code, on a warm-to-violet tile.
+const mark = (size, glow = true) => `
+<svg width="${size}" height="${size}" viewBox="0 0 256 256" style="${glow ? 'filter:drop-shadow(0 24px 60px rgba(255,110,50,.45))' : ''}">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A3D"/><stop offset=".55" stop-color="#E8501C"/><stop offset="1" stop-color="#7C3AED"/></linearGradient>
+    <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#t)"/>
+  <g fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M100 44h56"/>
+    <path d="M108 44v52L58 186a16 16 0 0 0 14 24h112a16 16 0 0 0 14-24L148 96V44"/>
+  </g>
+  <path d="M83 146h90l25 40a16 16 0 0 1-14 24H72a16 16 0 0 1-14-24z" fill="url(#liq)"/>
+  <g fill="none" stroke="#E8501C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M110 160l-16 16 16 16"/><path d="M146 160l16 16-16 16"/>
+  </g>
+  <circle cx="126" cy="122" r="7" fill="#fff"/><circle cx="140" cy="104" r="5" fill="#fff" opacity=".85"/>
+</svg>`;
+const mono = (size) => `
+<svg width="${size}" height="${size}" viewBox="0 0 256 256" style="filter:drop-shadow(0 24px 60px rgba(255,110,50,.45))">
+  <defs><linearGradient id="t2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A3D"/><stop offset=".55" stop-color="#E8501C"/><stop offset="1" stop-color="#7C3AED"/></linearGradient></defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#t2)"/>
+  <text x="128" y="160" text-anchor="middle" font-family="Segoe UI Variable Display, Segoe UI" font-weight="900" font-size="112" fill="#fff" letter-spacing="-6">BL</text>
+  <path d="M78 190h100" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".8"/>
+</svg>`;
+const kind = location.hash.slice(1);
+const c = document.getElementById('c');
+if (kind === 'avatar' || kind === 'avatar-preview') {
+  // Full-bleed, because YouTube crops profile pictures to a circle: the
+  // gradient fills the square and the flask sits well inside the circle.
+  const inner = mark(256, false).replace(/<rect[^>]*\/>/, '').replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+  const art = `<svg width="800" height="800" viewBox="0 0 256 256">
+    <defs><linearGradient id="bgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A3D"/><stop offset=".55" stop-color="#E8501C"/><stop offset="1" stop-color="#7C3AED"/></linearGradient></defs>
+    <rect width="256" height="256" fill="url(#bgA)"/>
+    <g transform="translate(128 132) scale(0.72) translate(-128 -128)">${inner}</g></svg>`;
+  c.innerHTML = `<div class="abs" style="inset:0;justify-content:center;overflow:hidden;${kind === 'avatar-preview' ? 'clip-path:circle(50%);' : ''}">${art}</div>`;
+  if (kind === 'avatar-preview') document.body.style.background = '#fff';
+} else if (kind === 'avatar-mono') {
+  c.innerHTML = `<div class="abs" style="inset:0;justify-content:center">${mono(620)}</div>`;
+} else if (kind === 'banner') {
+  // 2560x1440; the centre 1546x423 shows everywhere.
+  c.innerHTML = `<div class="abs" style="left:507px;top:508px;width:1546px;height:423px;justify-content:center;gap:60px">
+      ${mark(310)}
+      <div><h1 style="font-size:170px">Bapu <span class="o">Labs</span></h1>
+      <div class="tag" style="font-size:52px;margin-top:18px">Building AI tools that run on <b style="color:#fff">your</b> machine</div></div></div>
+    <div class="abs" style="left:0;right:0;top:985px;justify-content:center;font-size:34px">
+      <span class="pill">CodeBapu</span><span class="pill">APIBapu</span><span class="pill">Bapu Studio</span><span class="pill">Local AI</span></div>`;
+}
+</script></body></html>
