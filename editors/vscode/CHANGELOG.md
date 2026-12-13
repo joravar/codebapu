@@ -6,6 +6,7 @@
 - New **Always allow** button on command approvals: stops asking for that command (e.g. `npm install`) in the workspace.
 - The agent can rewrite a whole existing file as a reviewable diff, and no longer edits files through the shell.
 - The agent's step limit is now 100 by default (`0` for no limit).
+- A missing API key now offers **Set API Key** or **Use Offline Models** instead of only an error.
 
 ## 0.1.0
 

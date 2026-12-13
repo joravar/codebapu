@@ -124,9 +124,26 @@ async function getEngine(ctx: vscode.ExtensionContext): Promise<Engine> {
     await ready;
   } catch (err) {
     ready = undefined; // let the next call retry with fresh settings
+    offerKeyFix(err);
     throw err;
   }
   return eng;
+}
+
+let keyPromptShown = false;
+
+/** A missing API key is not a dead end: offer to add one or go back to local models. */
+function offerKeyFix(err: unknown) {
+  if (keyPromptShown || !/needs an API key/i.test((err as Error)?.message ?? '')) return;
+  keyPromptShown = true;
+  const name = providerKind() === 'nvidia' ? 'NVIDIA' : 'This provider';
+  void vscode.window
+    .showWarningMessage(`CodeBapu: ${name} needs an API key.`, 'Set API Key', 'Use Offline Models')
+    .then((pick) => {
+      keyPromptShown = false;
+      if (pick === 'Set API Key') void vscode.commands.executeCommand('codebapu.setApiKey');
+      if (pick === 'Use Offline Models') void vscode.commands.executeCommand('codebapu.switchProvider');
+    });
 }
 
 /** Saved chats live in VS Code's storage for this workspace, never in the project. */
