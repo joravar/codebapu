@@ -46,7 +46,7 @@ jobs:
           npm ci
           npx tsc -p .
           npx --yes @vscode/vsce@4.1.1 package --target ${{ matrix.vsce }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: codebapu-${{ matrix.vsce }}
           path: editors/vscode/*.vsix
@@ -57,7 +57,7 @@ jobs:
     env:
       VSCE_PAT: ${{ secrets.VSCE_PAT }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true

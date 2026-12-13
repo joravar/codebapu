@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Agent mode asks before fewer commands, like Claude Code: with auto-apply edits on, file commands inside the workspace (`del`, `mkdir`, `copy`, `move`, `echo > file`) run without asking.
+- New **Always allow** button on command approvals: stops asking for that command (e.g. `npm install`) in the workspace.
+- The agent can rewrite a whole existing file as a reviewable diff, and no longer edits files through the shell.
+- The agent's step limit is now 100 by default (`0` for no limit).
+
 ## 0.1.0
 
 First release.
