@@ -1,0 +1,74 @@
+name: Release
+
+# Builds the engine for each platform, packages one VSIX per platform with
+# its engine in bin/, and attaches them to the GitHub release for the tag.
+# With a VSCE_PAT secret, it also publishes them to the VS Code Marketplace.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rust: x86_64-pc-windows-msvc, vsce: win32-x64, exe: codebapu.exe }
+          - { os: windows-11-arm, rust: aarch64-pc-windows-msvc, vsce: win32-arm64, exe: codebapu.exe }
+          - { os: ubuntu-latest, rust: x86_64-unknown-linux-gnu, vsce: linux-x64, exe: codebapu }
+          - { os: ubuntu-24.04-arm, rust: aarch64-unknown-linux-gnu, vsce: linux-arm64, exe: codebapu }
+          - { os: macos-latest, rust: aarch64-apple-darwin, vsce: darwin-arm64, exe: codebapu }
+          - { os: macos-15-intel, rust: x86_64-apple-darwin, vsce: darwin-x64, exe: codebapu }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked --target ${{ matrix.rust }} -p codebapu-server
+      - name: Put the engine in the extension
+        shell: bash
+        run: |
+          mkdir -p editors/vscode/bin
+          cp target/${{ matrix.rust }}/release/${{ matrix.exe }} editors/vscode/bin/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Package
+        working-directory: editors/vscode
+        shell: bash
+        run: |
+          npm ci
+          npx tsc -p .
+          npx @vscode/vsce package --target ${{ matrix.vsce }} --allow-missing-repository
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codebapu-${{ matrix.vsce }}
+          path: editors/vscode/*.vsix
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.vsix
+      - name: Publish to the VS Code Marketplace
+        if: startsWith(github.ref, 'refs/tags/') && env.VSCE_PAT != ''
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          for f in dist/*.vsix; do
+            npx --yes @vscode/vsce publish --packagePath "$f"
+          done

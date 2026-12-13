@@ -1,0 +1,409 @@
+{
+  "name": "codebapu",
+  "displayName": "CodeBapu",
+  "description": "Your Code. Your AI. Your Machine. Offline-first AI coding assistant.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "publisher": "codebapu",
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "categories": [
+    "AI",
+    "Programming Languages"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "codebapu.openChat",
+        "title": "Open Chat",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.newChat",
+        "title": "New Chat",
+        "category": "CodeBapu",
+        "icon": "$(add)"
+      },
+      {
+        "command": "codebapu.showHistory",
+        "title": "Show Chat History",
+        "category": "CodeBapu",
+        "icon": "$(history)"
+      },
+      {
+        "command": "codebapu.clearHistory",
+        "title": "Delete All Saved Chats",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.useRecommendedModel",
+        "title": "Use Recommended Model",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.hardwareReport",
+        "title": "Hardware Report",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.selectModel",
+        "title": "Select Model",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.setApiKey",
+        "title": "Set API Key",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.restartEngine",
+        "title": "Restart Engine",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.toggleCompletions",
+        "title": "Toggle Inline Completions",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.selectCompletionModel",
+        "title": "Select Completion Model",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.completionsMenu",
+        "title": "Inline Completions Menu",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.reindex",
+        "title": "Update Workspace Index",
+        "category": "CodeBapu",
+        "icon": "$(database)"
+      },
+      {
+        "command": "codebapu.useNvidia",
+        "title": "Use NVIDIA Nemotron Ultra (cloud, API key)",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.switchProvider",
+        "title": "Switch Provider (Local / Cloud)",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.inlineEdit",
+        "title": "Edit with CodeBapu (Inline)…",
+        "category": "CodeBapu",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "codebapu.inlineEdit.accept",
+        "title": "Accept Inline Edit",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.inlineEdit.reject",
+        "title": "Reject Inline Edit",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.inlineEdit.diff",
+        "title": "Show Inline Edit Diff",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.addDocs",
+        "title": "Add Documentation",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.explain",
+        "title": "Explain Selection",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.writeTests",
+        "title": "Write Tests for Selection",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.fixProblems",
+        "title": "Fix Problems with CodeBapu",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.openRules",
+        "title": "Open Project Rules",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.commitMessage",
+        "title": "Write Commit Message",
+        "category": "CodeBapu",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "codebapu.reviewChanges",
+        "title": "Review Uncommitted Changes",
+        "category": "CodeBapu"
+      }
+    ],
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "codebapu",
+          "title": "CodeBapu",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "codebapu": [
+        {
+          "type": "webview",
+          "id": "codebapu.chatView",
+          "name": "Chat"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "codebapu.showHistory",
+          "when": "view == codebapu.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "codebapu.newChat",
+          "when": "view == codebapu.chatView",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "codebapu.editor",
+          "group": "1_modification@9"
+        }
+      ],
+      "codebapu.editor": [
+        {
+          "command": "codebapu.inlineEdit",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "codebapu.fixProblems",
+          "group": "1_edit@2"
+        },
+        {
+          "command": "codebapu.addDocs",
+          "group": "1_edit@3",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "codebapu.explain",
+          "group": "2_chat@1",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "codebapu.writeTests",
+          "group": "2_chat@2",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "codebapu.reviewChanges",
+          "group": "3_git@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "codebapu.inlineEdit.accept",
+          "when": "codebapu.inlineEditPending"
+        },
+        {
+          "command": "codebapu.inlineEdit.reject",
+          "when": "codebapu.inlineEditPending"
+        },
+        {
+          "command": "codebapu.inlineEdit.diff",
+          "when": "codebapu.inlineEditPending"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "codebapu.commitMessage",
+          "group": "navigation",
+          "when": "scmProvider == git"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CodeBapu",
+      "properties": {
+        "codebapu.provider": {
+          "type": "string",
+          "enum": [
+            "ollama",
+            "openai-compatible",
+            "nvidia"
+          ],
+          "enumDescriptions": [
+            "Ollama's native API",
+            "Any OpenAI-compatible server: llama.cpp, LM Studio, vLLM, or a cloud provider",
+            "NVIDIA's hosted API (build.nvidia.com), Nemotron 3 Ultra by default. Sends chats to NVIDIA; needs an API key (CodeBapu: Set API Key)."
+          ],
+          "default": "ollama",
+          "description": "Which kind of model server to talk to."
+        },
+        "codebapu.endpoint": {
+          "type": "string",
+          "default": "",
+          "description": "Server URL. Empty uses http://localhost:11434 for Ollama and http://localhost:1234/v1 (LM Studio) for OpenAI-compatible."
+        },
+        "codebapu.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model name. Empty uses the model CodeBapu recommends for this machine's hardware (see CodeBapu: Hardware Report)."
+        },
+        "codebapu.allowRemote": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow endpoints that are not on this machine (cloud providers, other hosts). Off keeps everything local."
+        },
+        "codebapu.enginePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the codebapu engine binary. Empty uses the bundled one."
+        },
+        "codebapu.completions.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show inline (ghost text) code completions as you type. Tab accepts, Esc dismisses."
+        },
+        "codebapu.completions.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model for inline completions. Empty uses the smallest fill-in-the-middle model that fits this machine (see CodeBapu: Hardware Report)."
+        },
+        "codebapu.completions.debounceMs": {
+          "type": "number",
+          "default": 300,
+          "minimum": 0,
+          "maximum": 2000,
+          "description": "How long typing must pause, in milliseconds, before CodeBapu asks for a completion."
+        },
+        "codebapu.chat.saveHistory": {
+          "type": "boolean",
+          "default": true,
+          "description": "Save chats for each workspace on this machine, in VS Code's extension storage (never in your project), and reopen the last one when VS Code restarts. Turning this off keeps existing saved chats; delete them with CodeBapu: Delete All Saved Chats."
+        },
+        "codebapu.index.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Index the open folder on this machine so `@workspace` in chat, and the agent, can search the whole project. The index is stored in VS Code's storage, never in the project."
+        },
+        "codebapu.index.embeddingModel": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Embedding model for semantic search. Empty: the model the hardware report recommends (e.g. `embeddinggemma`), or keyword search when none is installed. `none`: keyword search only."
+        },
+        "codebapu.agent.maxSteps": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 1000,
+          "markdownDescription": "Most tool-calling turns an agent run may take before it stops. `0`: no limit (stop it yourself with the Stop button). The agent already refuses to repeat the same call a third time."
+        },
+        "codebapu.agent.commandApproval": {
+          "type": "string",
+          "enum": ["risky", "always"],
+          "enumDescriptions": [
+            "Run read-only, build, test and lint commands (git status, cargo test, npm test, pytest...) without asking; ask before anything else.",
+            "Ask before every command."
+          ],
+          "default": "risky",
+          "markdownDescription": "When Agent mode asks before running a command. Deleting files, installing packages, network tools, `git commit`/`push`/`reset`, writing files with `>` and nested commands always ask."
+        },
+        "codebapu.agent.allowedCommands": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "markdownDescription": "Extra commands Agent mode may run without asking, as prefixes: `python manage.py check` also allows `python manage.py check --deploy`."
+        },
+        "codebapu.agent.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model for Agent mode. Empty: the chat model. Agent mode needs a model that calls tools well; `qwen3-coder:30b` does, smaller coder models often describe changes instead of making them."
+        },
+        "codebapu.agent.autoApproveEdits": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Apply the agent's file edits without asking. Each applied edit shows in the chat with **View diff** and **Undo**. Commands always ask first."
+        },
+        "codebapu.local.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "When chat uses a server off this machine (e.g. NVIDIA), run inline completions and workspace search on local Ollama, so your code is not sent while you type."
+        },
+        "codebapu.local.endpoint": {
+          "type": "string",
+          "default": "http://localhost:11434",
+          "markdownDescription": "Ollama endpoint for local completions and search while chat uses the cloud."
+        },
+        "codebapu.contextLength": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 1048576,
+          "markdownDescription": "Context length for chats, in tokens (Ollama's `num_ctx`). `0` keeps each model's default (Ollama: 4096). Larger lets the model see more code and longer chats but needs more memory; the hardware report and model ratings take it into account."
+        },
+        "codebapu.nvidia.thinking": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Let NVIDIA's reasoning models (Nemotron) think before answering. Off by default: answers come much sooner. Turn on for hard problems; the reasoning then shows in a collapsible **Thinking** section."
+        }
+      }
+    },
+    "keybindings": [
+      {
+        "command": "codebapu.inlineEdit",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "editorTextFocus && !editorReadonly && !inlineChatHasProvider"
+      },
+      {
+        "command": "codebapu.inlineEdit.accept",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && codebapu.inlineEditPending"
+      },
+      {
+        "command": "codebapu.inlineEdit.reject",
+        "key": "escape",
+        "when": "editorTextFocus && codebapu.inlineEditPending && !suggestWidgetVisible && !inlineSuggestionVisible"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "codebapu.editor",
+        "label": "CodeBapu"
+      }
+    ]
+  },
+  "scripts": {
+    "build:engine": "cargo build --release --manifest-path ../../Cargo.toml",
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "vscode:prepublish": "npm run build:engine && npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.90.0",
+    "typescript": "^5.6.0"
+  }
+}
