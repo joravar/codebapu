@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --accent: #ff7a2f;
+    --accent2: #d9480f;
+    --bg: #0d0f14;
+    --panel: #1e1e1e;
+    --panel2: #252526;
+    --line: #34363c;
+    --text: #e8e8ea;
+    --muted: #9aa0a6;
+    --green: #4ec98b;
+    --red: #f2665c;
+    --yellow: #e5c07b;
+    --code: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); overflow: hidden; }
+  body { font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif; color: var(--text); }
+  #stage { position: relative; overflow: hidden; }
+  #bg {
+    position: absolute; inset: -20%;
+    background:
+      radial-gradient(40% 35% at var(--gx, 70%) var(--gy, 20%), rgba(255, 122, 47, 0.22), transparent 70%),
+      radial-gradient(35% 30% at 15% 85%, rgba(120, 90, 255, 0.12), transparent 70%),
+      linear-gradient(160deg, #11141b, #0b0c10);
+  }
+  #grid {
+    position: absolute; inset: 0; opacity: 0.07;
+    background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(70% 60% at 50% 45%, #000, transparent);
+  }
+  #brand { position: absolute; display: flex; align-items: center; gap: 14px; font-weight: 700; letter-spacing: 0.3px; opacity: 0.9; }
+  #brand img { border-radius: 10px; }
+  #scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; }
+  .heading { font-weight: 800; letter-spacing: -0.5px; text-align: center; }
+  .heading .dot { color: var(--accent); }
+  #cap { position: absolute; left: 0; right: 0; text-align: center; font-weight: 800; }
+  #cap span { padding: 0 6px; }
+  #cap .on { color: var(--accent); }
+  #cap .box { display: inline-block; background: rgba(0, 0, 0, 0.55); border-radius: 18px; padding: 14px 26px; }
+
+  /* sizes */
+  .yt #brand { left: 64px; top: 48px; font-size: 30px; }
+  .yt #brand img { width: 44px; height: 44px; }
+  .yt #scene { justify-content: center; padding: 60px 0 40px; }
+  .yt .heading { font-size: 72px; margin-top: 0; }
+  .yt .win { width: 1240px; margin-top: 48px; font-size: 30px; }
+  .reel #brand { left: 60px; top: 70px; font-size: 40px; }
+  .reel #brand img { width: 58px; height: 58px; }
+  .reel #scene { justify-content: center; padding: 150px 0 330px; }
+  .reel .heading { font-size: 84px; margin-top: 0; padding: 0 60px; }
+  .reel .win { width: 980px; margin-top: 60px; font-size: 38px; }
+  .reel #cap { bottom: 230px; font-size: 58px; padding: 0 50px; }
+
+  /* mock window */
+  .win { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
+         box-shadow: 0 40px 120px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.03); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 14px 20px; background: var(--panel2); border-bottom: 1px solid var(--line);
+         font-size: 0.72em; color: var(--muted); }
+  .bar i { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+  .bar i:nth-child(1) { background: #ff5f57; } .bar i:nth-child(2) { background: #febc2e; } .bar i:nth-child(3) { background: #28c840; }
+  .bar b { margin-left: 10px; font-weight: 600; color: #c8c8cc; }
+  .body { padding: 26px 30px; }
+  code, .mono { font-family: var(--code); }
+  code { background: rgba(255, 255, 255, 0.08); padding: 1px 8px; border-radius: 6px; font-size: 0.9em; }
+  .fade { transition: none; }
+
+  /* chat */
+  .msg { border-radius: 14px; padding: 16px 20px; margin-bottom: 16px; line-height: 1.4; }
+  .user { background: #2b2d31; border: 1px solid var(--line); }
+  .user .at { color: var(--accent); font-weight: 600; }
+  .ai { background: transparent; }
+  .ai .who { color: var(--accent); font-weight: 700; font-size: 0.75em; margin-bottom: 6px; letter-spacing: 1px; }
+  .chip { display: inline-block; font-size: 0.68em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; margin: -6px 0 14px; }
+  .caret { display: inline-block; width: 0.5em; height: 1.05em; background: var(--accent); vertical-align: -0.15em; margin-left: 2px; }
+
+  /* editor */
+  .code { font-family: var(--code); font-size: 0.86em; line-height: 1.75; }
+  .row { white-space: pre; border-radius: 4px; }
+  .code .ln { color: #5a5d63; display: inline-block; width: 2.2em; text-align: right; margin-right: 1.2em; }
+  .k { color: #c586c0; } .f { color: #dcdcaa; } .t { color: #4ec9b0; } .s { color: #ce9178; } .c { color: #6a9955; } .p { color: #9cdcfe; }
+  .ghost { color: #7d8288; font-style: italic; }
+  .key { display: inline-block; border: 2px solid var(--accent); color: var(--accent); border-radius: 10px; padding: 2px 16px; font-weight: 800;
+         font-family: 'Segoe UI', sans-serif; font-style: normal; margin-left: 18px; font-size: 0.8em; box-shadow: 0 0 24px rgba(255, 122, 47, 0.45); }
+  .sel { background: rgba(38, 79, 120, 0.85); }
+  .row.del { background: rgba(242, 102, 92, 0.16); }
+  .row.add { background: rgba(78, 201, 139, 0.16); }
+  .lens { font-size: 0.66em; color: var(--muted); margin: 2px 0 2px 3.4em; font-family: 'Segoe UI', sans-serif; }
+  .lens span { margin-right: 22px; }
+  .lens .hot { color: var(--green); font-weight: 700; }
+  .ask { border: 1px solid var(--accent); border-radius: 10px; padding: 10px 16px; margin-bottom: 18px; font-size: 0.8em; background: #26201c; }
+  .ask small { color: var(--muted); margin-right: 10px; }
+
+  /* steps */
+  .task { background: #2b2d31; border: 1px solid var(--line); border-radius: 14px; padding: 14px 20px; margin-bottom: 18px; }
+  .step { display: flex; align-items: center; gap: 16px; padding: 9px 4px; font-size: 0.82em; }
+  .step .ic { width: 1.4em; text-align: center; }
+  .step .what { flex: 1; }
+  .step .res { color: var(--muted); font-size: 0.9em; }
+  .ok { color: var(--green); font-weight: 800; }
+  .spin { display: inline-block; width: 0.9em; height: 0.9em; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; }
+  .badge { font-size: 0.7em; color: var(--green); border: 1px solid rgba(78, 201, 139, 0.5); border-radius: 999px; padding: 2px 12px; margin-left: 10px; }
+  .card { border: 1px solid var(--accent); background: #241d18; border-radius: 14px; padding: 16px 20px; margin: 10px 0; font-size: 0.82em; }
+  .card pre { margin: 10px 0; background: #111; border-radius: 8px; padding: 10px 14px; font-family: var(--code); }
+  .card .hint { color: var(--muted); font-size: 0.85em; margin-bottom: 12px; }
+  .btn { display: inline-block; border-radius: 9px; padding: 8px 20px; margin-right: 10px; font-weight: 700; font-size: 0.9em; border: 1px solid var(--line); background: #2d2f34; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.press { outline: 3px solid #fff; transform: scale(0.96); background: #3a2a1f; border-color: var(--accent); color: var(--accent); }
+  .done { color: var(--muted); font-size: 0.82em; }
+  .final { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 0.85em; line-height: 1.45; }
+
+  /* models */
+  .hw { display: flex; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+  .hw span { background: #2b2d31; border: 1px solid var(--line); border-radius: 999px; padding: 6px 18px; font-size: 0.75em; }
+  .scan { height: 6px; background: #2b2d31; border-radius: 3px; overflow: hidden; margin-bottom: 18px; }
+  .scan div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .model { display: flex; align-items: center; gap: 16px; padding: 12px 14px; border-radius: 12px; font-size: 0.82em; }
+  .model .nm { font-family: var(--code); flex: 1; }
+  .model .why { font-size: 0.85em; }
+  .model.best { background: rgba(255, 122, 47, 0.12); outline: 2px solid rgba(255, 122, 47, 0.6); }
+  .dotc { width: 0.8em; height: 0.8em; border-radius: 50%; display: inline-block; }
+
+  /* input */
+  .input { border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; display: flex; align-items: center; gap: 12px; background: #1a1b1e; margin-top: 10px; }
+  .input .txt { flex: 1; }
+  .send { width: 1.8em; height: 1.8em; border-radius: 50%; background: var(--accent); display: grid; place-items: center; color: #fff; font-weight: 900; }
+
+  /* cloud */
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .reel .modes { grid-template-columns: 1fr; }
+  .mode { border: 2px solid var(--line); border-radius: 18px; padding: 26px; background: #1b1c20; }
+  .mode.on { border-color: var(--accent); box-shadow: 0 0 50px rgba(255, 122, 47, 0.25); }
+  .mode h3 { margin: 0 0 8px; font-size: 1.05em; }
+  .mode p { margin: 6px 0; color: var(--muted); font-size: 0.78em; }
+  .mode .field { font-family: var(--code); font-size: 0.75em; background: #111; border-radius: 8px; padding: 8px 14px; margin-top: 12px; display: inline-block; }
+  .switch { text-align: center; margin-top: 26px; font-size: 0.8em; color: var(--muted); }
+  .switch b { color: var(--text); }
+
+  /* bullets & titles */
+  .items { margin-top: 70px; display: flex; flex-direction: column; gap: 34px; }
+  .item { font-size: 50px; font-weight: 600; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-radius: 20px; padding: 22px 34px; }
+  .reel .item { font-size: 46px; margin: 0 60px; }
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .logo { filter: drop-shadow(0 26px 60px rgba(255, 122, 47, 0.45)); }
+  .big { font-weight: 900; letter-spacing: -2px; }
+  .lines { display: flex; gap: 26px; font-weight: 700; color: var(--muted); }
+  .reel .lines { flex-direction: column; gap: 10px; }
+  .lines b { color: var(--text); }
+  .chips { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  .chips span { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); border-radius: 999px; padding: 10px 26px; font-weight: 600; }
+
+  /* cta */
+  .search { display: flex; gap: 14px; align-items: center; background: #111; border: 1px solid var(--line); border-radius: 12px; padding: 14px 20px; margin-bottom: 22px; }
+  .result { display: flex; gap: 24px; align-items: center; }
+  .result .meta { flex: 1; }
+  .result h3 { margin: 0; font-size: 1.15em; }
+  .result .pub { color: var(--muted); font-size: 0.72em; }
+  .result .desc { font-size: 0.78em; margin-top: 6px; }
+  .install { background: var(--accent); color: #fff; border-radius: 10px; padding: 12px 28px; font-weight: 800; font-size: 0.85em; }
+  .install.ok { background: #2c6e49; }
+  .url { margin-top: 40px; font-size: 34px; color: var(--muted); text-align: center; }
+  .url b { color: var(--text); }
+</style>
+</head>
+<body>
+<div id="stage"><div id="bg"></div><div id="grid"></div><div id="scene"></div><div id="brand"><img src="../../editors/vscode/media/icon.png" alt="">CodeBapu</div><div id="cap"></div></div>
+<script>
+const ICON = '../../editors/vscode/media/icon.png';
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+/** Progress of local time `t` through the window [a, b], as fractions of the scene. */
+const span = (t, d, a, b) => clamp((t - a * d) / ((b - a) * d));
+const show = (el, p, dy = 24) => {
+  el.style.opacity = ease(p);
+  el.style.transform = `translateY(${(1 - ease(p)) * dy}px)`;
+};
+const typed = (text, p) => text.slice(0, Math.round(text.length * clamp(p)));
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const md = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
+const win = (title, inner) => `<div class="win"><div class="bar"><i></i><i></i><i></i><b>${title}</b></div><div class="body">${inner}</div></div>`;
+/** Code rows: a string, or {html, cls} for a coloured row, or {lens} for a CodeLens line. */
+const rows = (lines) => {
+  let n = 0;
+  return lines
+    .map((l) => {
+      if (typeof l === 'object' && l.lens) return `<div class="lens">${l.lens}</div>`;
+      const { html, cls } = typeof l === 'string' ? { html: l, cls: '' } : l;
+      return `<div class="row ${cls}"><span class="ln">${++n}</span>${html}</div>`;
+    })
+    .join('');
+};
+const heading = (text) => `<div class="heading">${esc(text)}<span class="dot">.</span></div>`;
+
+let TL = null;
+let current = null;
+
+const SCENES = {
+  title: {
+    build: (s) => h(`<div class="center">
+        <img class="logo" src="${ICON}" style="width:${R ? 300 : 230}px;height:${R ? 300 : 230}px">
+        <div class="big" style="font-size:${R ? 150 : 150}px;margin-top:34px">${s.heading}</div>
+        <div class="lines" style="font-size:${R ? 66 : 54}px;margin-top:18px">${s.lines.map((l) => `<div>${l.replace(/(Code|AI|Machine)/, '<b>$1</b>')}</div>`).join('')}</div>
+      </div>`),
+    update(el, t, d) {
+      const logo = el.querySelector('.logo');
+      const p = ease(span(t, d, 0, 0.12));
+      logo.style.transform = `scale(${0.6 + 0.4 * p}) rotate(${(1 - p) * -12}deg)`;
+      logo.style.opacity = p;
+      show(el.querySelector('.big'), span(t, d, 0.08, 0.22));
+      el.querySelectorAll('.lines div').forEach((l, i) => show(l, span(t, d, 0.4 + i * 0.12, 0.5 + i * 0.12)));
+    },
+  },
+  bullets: {
+    build: (s) => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(s.heading)}
+        <div class="items">${s.items.map((i) => `<div class="item">${esc(i)}</div>`).join('')}</div></div>`),
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.1));
+      el.querySelectorAll('.item').forEach((it, i) => show(it, span(t, d, 0.12 + i * 0.22, 0.22 + i * 0.22), 40));
+    },
+  },
+  intro: {
+    build: (s) => h(`<div class="center">
+        <img class="logo" src="${ICON}" style="width:180px;height:180px">
+        <div class="big" style="font-size:${R ? 92 : 96}px;margin-top:30px">${esc(s.heading)}</div>
+        <div style="font-size:${R ? 40 : 40}px;color:var(--muted);margin:14px 60px 40px">${esc(s.sub)}</div>
+        <div class="chips" style="font-size:${R ? 36 : 34}px">${['VS Code', 'Ollama', 'MIT license', '100% local'].map((c) => `<span>${c}</span>`).join('')}</div>
+      </div>`),
+    update(el, t, d) {
+      show(el.querySelector('.logo'), span(t, d, 0, 0.1));
+      show(el.querySelector('.big'), span(t, d, 0.05, 0.15));
+      show(el.querySelector('.big + div'), span(t, d, 0.15, 0.25));
+      el.querySelectorAll('.chips span').forEach((c, i) => show(c, span(t, d, 0.35 + i * 0.1, 0.45 + i * 0.1)));
+    },
+  },
+  models: {
+    build: (s) => {
+      const rows = [
+        ['qwen2.5-coder:14b', 'fits your GPU · recommended ★', 'var(--green)', true],
+        ['qwen2.5-coder:7b', 'fits your GPU', 'var(--green)'],
+        ['qwen2.5-coder:1.5b', 'fits · used for completions', 'var(--green)'],
+        ['qwen3-coder:30b', 'tight: part runs on CPU', 'var(--yellow)'],
+        ['llama3.1:70b', 'too big: needs 43 GB', 'var(--red)'],
+      ];
+      return h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(s.heading)}${win('CodeBapu — choose a model', `
+        <div class="hw"><span>🖥️ GPU · 12 GB VRAM</span><span>🧠 RAM · 32 GB</span></div>
+        <div class="scan"><div></div></div>
+        ${rows.map(([n, why, c, best]) => `<div class="model${best ? ' best' : ''}"><span class="dotc" style="background:${c}"></span><span class="nm">${n}</span><span class="why" style="color:${c}">${why}</span></div>`).join('')}`)}</div>`);
+    },
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.08));
+      show(el.querySelector('.win'), span(t, d, 0.03, 0.13), 50);
+      show(el.querySelector('.hw'), span(t, d, 0.1, 0.18));
+      el.querySelector('.scan div').style.width = `${ease(span(t, d, 0.12, 0.35)) * 100}%`;
+      el.querySelectorAll('.model').forEach((m, i) => show(m, span(t, d, 0.35 + i * 0.07, 0.42 + i * 0.07)));
+      const best = el.querySelector('.model.best');
+      const pulse = span(t, d, 0.75, 1) > 0 ? 0.5 + 0.5 * Math.sin(t * 6) : 0;
+      best.style.boxShadow = `0 0 ${30 * pulse}px rgba(255,122,47,${0.5 * pulse})`;
+    },
+  },
+  chat: {
+    build: (s) => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(s.heading)}${win('CodeBapu — Chat', `
+        <div class="msg user"><span class="q"></span></div>
+        <div class="chip">📎 @workspace · 3 snippets attached</div>
+        <div class="msg ai"><div class="who">CODEBAPU</div><div class="a"></div></div>`)}</div>`),
+    update(el, t, d) {
+      const s = current.scene;
+      show(el.querySelector('.heading'), span(t, d, 0, 0.08));
+      show(el.querySelector('.win'), span(t, d, 0.03, 0.12), 50);
+      const q = typed(s.user, span(t, d, 0.1, 0.35));
+      el.querySelector('.q').innerHTML = esc(q).replace(/^(@\w+)/, '<span class="at">$1</span>') + (q.length < s.user.length ? '<span class="caret"></span>' : '');
+      show(el.querySelector('.chip'), span(t, d, 0.38, 0.45));
+      show(el.querySelector('.ai'), span(t, d, 0.45, 0.5));
+      const a = typed(s.reply, span(t, d, 0.5, 0.9));
+      el.querySelector('.a').innerHTML = md(fixTicks(a)) + (a.length < s.reply.length ? '<span class="caret"></span>' : '');
+    },
+  },
+  editor: {
+    build: () => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(current.scene.heading)}${win('parser.rs', `<div class="code"></div>`)}</div>`),
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.08));
+      show(el.querySelector('.win'), span(t, d, 0.03, 0.12), 50);
+      const typedPart = typed('s.trim()', span(t, d, 0.12, 0.3));
+      const ghostOn = t > 0.34 * d && t < 0.68 * d;
+      const accepted = t >= 0.68 * d;
+      let line5 = `    ${typedPart}`;
+      if (ghostOn) line5 += `<span class="ghost">.parse().ok()</span>`;
+      if (accepted) line5 = `    s.trim().parse().ok()`;
+      if (!ghostOn && !accepted) line5 += '<span class="caret"></span>';
+      if (ghostOn && t > 0.5 * d) line5 += '<span class="key">Tab</span>';
+      const lines = [
+        '<span class="k">use</span> std::net::<span class="t">IpAddr</span>;',
+        '',
+        '<span class="c">/// Parses a port number like "8080".</span>',
+        '<span class="k">fn</span> <span class="f">parse_port</span>(<span class="p">s</span>: &amp;<span class="t">str</span>) -&gt; <span class="t">Option</span>&lt;<span class="t">u16</span>&gt; {',
+        line5,
+        '}',
+      ];
+      el.querySelector('.code').innerHTML = rows(lines);
+    },
+  },
+  inlineEdit: {
+    build: () => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(current.scene.heading)}${win('cart.rs', `
+        <div class="ask"><small>Ctrl+I</small><span class="ins"></span></div><div class="code"></div>`)}</div>`),
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.08));
+      show(el.querySelector('.win'), span(t, d, 0.03, 0.12), 50);
+      const askP = span(t, d, 0.22, 0.28);
+      const ask = el.querySelector('.ask');
+      ask.style.display = askP > 0 && t < 0.9 * d ? 'block' : 'none';
+      ask.style.opacity = ease(askP);
+      el.querySelector('.ins').textContent = typed('only count items that are in stock', span(t, d, 0.28, 0.48));
+      const old = 'items.iter().map(|i| i.price).sum();';
+      const neu = 'items.iter().filter(|i| i.in_stock).map(|i| i.price).sum();';
+      const head = [
+        '<span class="k">fn</span> <span class="f">total</span>(<span class="p">items</span>: &amp;[<span class="t">Item</span>]) -&gt; <span class="t">u32</span> {',
+      ];
+      let body;
+      if (t < 0.52 * d) {
+        const sel = t > 0.12 * d;
+        body = [`    <span class="k">let</span> total = ${sel ? '<span class="sel">' : ''}${old}${sel ? '</span>' : ''}`];
+      } else if (t < 0.82 * d) {
+        const hot = t > 0.72 * d;
+        body = [
+          { lens: `<span class="${hot ? 'hot' : ''}">✓ Accept</span><span>✗ Reject</span><span>⇆ Diff</span>` },
+          { html: `    <span class="k">let</span> total = ${old}`, cls: 'del' },
+          { html: `    <span class="k">let</span> total = ${neu}`, cls: 'add' },
+        ];
+      } else {
+        body = [`    <span class="k">let</span> total = ${neu}`];
+      }
+      const code = el.querySelector('.code');
+      code.style.fontSize = '0.76em'; // the edited line is long
+      code.innerHTML = rows([...head, ...body, '    total', '}']);
+    },
+  },
+  agent: {
+    build: () => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(current.scene.heading)}${win('CodeBapu — Agent', `
+        <div class="task">Fix the failing test in <code>parser.rs</code>, then add the <code>regex</code> crate</div>
+        <div class="steps"></div>`)}</div>`),
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.06));
+      show(el.querySelector('.win'), span(t, d, 0.02, 0.1), 50);
+      const steps = [
+        ['📖', 'read <code>src/parser.rs</code>', 'lines 1–48', 0.1],
+        ['🔎', 'search <code>parse_port</code>', '3 matches', 0.18],
+        ['✏️', 'edit <code>src/parser.rs</code> <span style="color:var(--green)">+3</span> <span style="color:var(--red)">−1</span>', 'applied', 0.26],
+        ['▶️', '<code>cargo test</code><span class="badge">safe · ran automatically</span>', 'exit code 0', 0.36],
+      ];
+      const dur = 0.07;
+      let html = '';
+      for (const [ic, what, res, at] of steps) {
+        if (t < at * d) break;
+        const doneStep = t > (at + dur) * d;
+        html += `<div class="step" style="opacity:${ease(span(t, d, at, at + 0.03))}"><span class="ic">${ic}</span><span class="what">${what}</span>
+          <span class="res">${doneStep ? `<span class="ok">✓</span> ${res}` : '<span class="spin" style="transform:rotate(' + t * 400 + 'deg)"></span>'}</span></div>`;
+      }
+      if (t > 0.5 * d) {
+        const pressed = t > 0.7 * d;
+        const ran = t > 0.76 * d;
+        html += `<div class="card" style="opacity:${ease(span(t, d, 0.5, 0.54))}">
+          <div><b>Run this command?</b></div><pre>cargo add regex</pre>
+          ${ran ? '<div class="done"><span class="ok">✓</span> Ran · <b>cargo add</b> is always allowed from now on</div>'
+               : `<div class="hint">Always allow adds: cargo add</div><span class="btn primary">Run</span><span class="btn${pressed ? ' press' : ''}">Always allow</span><span class="btn">Skip</span>`}
+        </div>`;
+      }
+      if (t > 0.84 * d) {
+        html += `<div class="final" style="opacity:${ease(span(t, d, 0.84, 0.9))}">Fixed <code>parse_port</code> to trim whitespace and added <code>regex</code>. All 12 tests pass.</div>`;
+      }
+      el.querySelector('.steps').innerHTML = html;
+    },
+  },
+  ghostChat: {
+    build: () => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(current.scene.heading)}${win('CodeBapu — Chat', `
+        <div class="msg ai"><div class="who">CODEBAPU</div>Done: <code>parse_port</code> now trims input, and all 12 tests pass.</div>
+        <div class="input"><span class="txt"></span><span class="send">↑</span></div>`)}</div>`),
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.08));
+      show(el.querySelector('.win'), span(t, d, 0.03, 0.12), 50);
+      const sug = 'Add a test for ports above 65535';
+      const txt = el.querySelector('.txt');
+      if (t < 0.25 * d) txt.innerHTML = '<span style="color:#666">Ask CodeBapu… (@ to mention)</span>';
+      else if (t < 0.6 * d) txt.innerHTML = `<span class="ghost">${sug}</span>${t > 0.42 * d ? '<span class="key">Tab</span>' : ''}`;
+      else txt.innerHTML = `${sug}<span class="caret"></span>`;
+      const send = el.querySelector('.send');
+      const p = span(t, d, 0.72, 1) > 0 ? 0.5 + 0.5 * Math.sin(t * 7) : 0;
+      send.style.boxShadow = `0 0 ${36 * p}px rgba(255,122,47,${0.8 * p})`;
+    },
+  },
+  cloud: {
+    build: () => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(current.scene.heading)}<div class="win"><div class="bar"><i></i><i></i><i></i><b>CodeBapu: Switch Provider</b></div><div class="body">
+        <div class="modes">
+          <div class="mode local"><h3>💻 Local · Ollama</h3><p>Nothing leaves your machine</p><p>Works offline</p></div>
+          <div class="mode cloud"><h3>☁️ NVIDIA Nemotron Ultra</h3><p>Large cloud model, your own key</p><span class="field">nvapi-••••••••••••</span></div>
+        </div><div class="switch"></div></div></div></div>`),
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.08));
+      show(el.querySelector('.win'), span(t, d, 0.03, 0.12), 50);
+      const onCloud = t > 0.3 * d && t < 0.72 * d;
+      el.querySelector('.local').classList.toggle('on', !onCloud);
+      el.querySelector('.cloud').classList.toggle('on', onCloud);
+      el.querySelector('.switch').innerHTML = onCloud
+        ? 'Using <b>Nemotron Ultra</b> in the cloud'
+        : t > 0.72 * d
+          ? '<b>Back to local models</b> in one click 🔒'
+          : 'Using <b>local models</b> — 100% offline';
+    },
+  },
+  cta: {
+    build: () => h(`<div style="display:flex;flex-direction:column;align-items:center">${heading(current.scene.heading)}${win('Extensions: Marketplace', `
+        <div class="search">🔍 <span class="q mono"></span></div>
+        <div class="result"><img src="${ICON}" style="width:${R ? 130 : 120}px;height:${R ? 130 : 120}px;border-radius:24px">
+          <div class="meta"><h3>CodeBapu</h3><div class="pub">sarvaiya · Free · MIT</div><div class="desc">Your Code. Your AI. Your Machine.</div></div>
+          <span class="install">Install</span></div>`)}
+        <div class="url">Search <b>“CodeBapu”</b> in VS Code<br><span style="font-size:0.8em">github.com/joravar/codebapu</span></div></div>`),
+    update(el, t, d) {
+      show(el.querySelector('.heading'), span(t, d, 0, 0.08));
+      show(el.querySelector('.win'), span(t, d, 0.03, 0.12), 50);
+      el.querySelector('.q').textContent = typed('CodeBapu', span(t, d, 0.12, 0.3));
+      show(el.querySelector('.result'), span(t, d, 0.32, 0.4));
+      const ins = el.querySelector('.install');
+      const installed = t > 0.62 * d;
+      ins.textContent = installed ? 'Installed ✓' : t > 0.5 * d ? 'Installing…' : 'Install';
+      ins.classList.toggle('ok', installed);
+      show(el.querySelector('.url'), span(t, d, 0.55, 0.65));
+    },
+  },
+};
+
+/** While text streams in, an open backtick would show raw: hide it. */
+function fixTicks(s) {
+  return (s.match(/`/g) || []).length % 2 ? s.replace(/`([^`]*)$/, '$1') : s;
+}
+
+let R = false;
+
+/** Up to 4 words per caption, starting a new one at each pause (a comma or full stop). */
+function captionGroups(words) {
+  const groups = [];
+  for (const [i, w] of words.entries()) {
+    const last = groups[groups.length - 1];
+    const pause = i > 0 && w.start - words[i - 1].end > 0.12;
+    if (!last || last.length >= 4 || pause) groups.push([w]);
+    else last.push(w);
+  }
+  return groups;
+}
+
+function captions(t) {
+  const cap = document.getElementById('cap');
+  if (!TL.captions) return;
+  const groups = current.groups || (current.groups = captionGroups(current.scene.words));
+  const group = groups.find((g) => t < g[g.length - 1].end + 0.12);
+  if (!group || t < group[0].start - 0.15) { cap.innerHTML = ''; return; }
+  cap.innerHTML = `<span class="box">${group.map((w) => `<span class="${t >= w.start && t < w.end + 0.05 ? 'on' : ''}">${esc(w.text)}</span>`).join('')}</span>`;
+}
+
+window.renderAt = (t) => {
+  const scenes = TL.scenes;
+  let idx = scenes.findIndex((s) => t < s.start + s.duration);
+  if (idx < 0) idx = scenes.length - 1;
+  const scene = scenes[idx];
+  if (!current || current.idx !== idx) {
+    current = { idx, scene };
+    const root = document.getElementById('scene');
+    root.innerHTML = '';
+    current.el = SCENES[scene.type].build(scene);
+    root.append(current.el);
+  }
+  const lt = t - scene.start;
+  SCENES[scene.type].update(current.el, lt, scene.duration);
+  // Cross-fade between scenes.
+  const fadeIn = idx === 0 ? 1 : clamp(lt / 0.35);
+  const fadeOut = idx === scenes.length - 1 ? 1 : clamp((scene.duration - lt) / 0.3);
+  document.getElementById('scene').style.opacity = Math.min(fadeIn, fadeOut);
+  document.getElementById('brand').style.opacity = scene.type === 'title' ? 0 : 0.9;
+  const bg = document.getElementById('bg').style;
+  bg.setProperty('--gx', `${60 + 15 * Math.sin(t / 7)}%`);
+  bg.setProperty('--gy', `${20 + 10 * Math.cos(t / 9)}%`);
+  captions(t);
+};
+
+window.load = async (timeline) => {
+  TL = timeline;
+  R = TL.height > TL.width;
+  document.body.className = R ? 'reel' : 'yt';
+  const stage = document.getElementById('stage');
+  stage.style.width = `${TL.width}px`;
+  stage.style.height = `${TL.height}px`;
+  await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => (i.onload = i.onerror = r)))));
+  const probe = new Image();
+  probe.src = ICON;
+  await probe.decode().catch(() => {});
+  await document.fonts.ready;
+};
+</script>
+</body>
+</html>

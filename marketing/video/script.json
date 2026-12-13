@@ -1,0 +1,133 @@
+{
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "formats": {
+    "youtube": {
+      "width": 1920,
+      "height": 1080,
+      "captions": false,
+      "scenes": [
+        {
+          "type": "title",
+          "heading": "CodeBapu",
+          "lines": [
+            "Your Code.",
+            "Your AI.",
+            "Your Machine."
+          ],
+          "say": "What if your AI coding assistant never left your machine? Meet CodeBapu. Your code. Your AI. Your machine."
+        },
+        {
+          "type": "bullets",
+          "heading": "Most AI assistants…",
+          "items": [
+            "☁️  Send your code to someone else's servers",
+            "💳  Charge a monthly fee",
+            "📡  Stop working when you go offline"
+          ],
+          "say": "Most AI assistants send your code to someone else's servers, charge a monthly fee, and stop working the moment you go offline."
+        },
+        {
+          "type": "intro",
+          "heading": "Free & open source",
+          "sub": "VS Code extension · runs models locally with Ollama",
+          "say": "CodeBapu is a free, open-source extension for VS Code. It runs AI models locally with Ollama, so your code stays on your computer."
+        },
+        {
+          "type": "models",
+          "heading": "Models that fit your hardware",
+          "say": "It starts by checking your hardware, then recommends the models that actually fit your GPU and memory. No guesswork."
+        },
+        {
+          "type": "chat",
+          "heading": "Chat with your codebase",
+          "user": "@workspace where do we parse the config file?",
+          "reply": "Config is loaded in `src/config.rs` by `load_config()`. It reads `app.toml`, then falls back to defaults when a key is missing.",
+          "say": "Ask questions about your code. Mention files, symbols, or your whole workspace, and CodeBapu pulls in the right context."
+        },
+        {
+          "type": "editor",
+          "heading": "Local code completions",
+          "say": "As you type, a small local model suggests the next lines. Press Tab to accept."
+        },
+        {
+          "type": "inlineEdit",
+          "heading": "Edit with Ctrl+I",
+          "say": "Select some code, press Control I, and describe the change. Review the diff, then accept or reject it."
+        },
+        {
+          "type": "agent",
+          "heading": "Agent mode",
+          "say": "In Agent mode, CodeBapu does the work. It reads your code, makes the edit, and runs your tests. Safe commands just run. Anything risky, like adding a package, asks you first, and you can always allow it from then on."
+        },
+        {
+          "type": "ghostChat",
+          "heading": "Suggests your next step",
+          "say": "When it's done, it even suggests your next step. One Tab, and you're moving."
+        },
+        {
+          "type": "cloud",
+          "heading": "Cloud when you want it",
+          "say": "Need more power? Add an NVIDIA API key to use Nemotron Ultra in the cloud, and switch back to fully offline Ollama in one click."
+        },
+        {
+          "type": "bullets",
+          "heading": "Built to be fast",
+          "items": [
+            "🦀  A Rust engine does the heavy lifting",
+            "🖥️  Windows, macOS and Linux",
+            "⚡  x64 and ARM builds"
+          ],
+          "say": "Under the hood, a fast Rust engine does the heavy lifting, on Windows, Mac and Linux, on both x64 and ARM."
+        },
+        {
+          "type": "cta",
+          "heading": "Get CodeBapu",
+          "say": "CodeBapu is free and open source. Search for CodeBapu in the VS Code Marketplace, and take your AI offline today."
+        }
+      ]
+    },
+    "reel": {
+      "width": 1080,
+      "height": 1920,
+      "captions": true,
+      "scenes": [
+        {
+          "type": "title",
+          "heading": "CodeBapu",
+          "lines": [
+            "Your Code.",
+            "Your AI.",
+            "Your Machine."
+          ],
+          "say": "An AI coding assistant that never leaves your machine."
+        },
+        {
+          "type": "agent",
+          "heading": "It does the work",
+          "say": "CodeBapu reads your code, makes the fix, and runs your tests. Risky commands ask first."
+        },
+        {
+          "type": "editor",
+          "heading": "Local completions",
+          "say": "Local completions as you type. Just press Tab."
+        },
+        {
+          "type": "models",
+          "heading": "Fits your GPU",
+          "say": "It picks the models that fit your GPU."
+        },
+        {
+          "type": "cloud",
+          "heading": "Ollama or Nemotron Ultra",
+          "say": "Run offline with Ollama, or switch to NVIDIA's Nemotron Ultra in the cloud."
+        },
+        {
+          "type": "cta",
+          "heading": "Free · Open source · Offline",
+          "say": "Free, open source, and offline. Search CodeBapu in VS Code."
+        }
+      ]
+    }
+  }
+}
