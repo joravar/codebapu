@@ -8,6 +8,7 @@ Your Google credentials never live in the repository:
     python yt.py upload youtube          upload one entry from videos.json (also: short)
     python yt.py status VIDEO_ID         processing state and privacy of an uploaded video
     python yt.py publish VIDEO_ID        make an uploaded video public
+    python yt.py channel                 set the channel banner, description and keywords from videos.json
     python yt.py signout                 forget the saved sign-in
 
 Uploads from a Google Cloud project that YouTube has not audited stay
@@ -169,6 +170,26 @@ def publish(vid: str):
         print("Uploads from an unaudited API project stay locked private; see marketing/youtube/README.md.")
 
 
+def channel():
+    meta = json.loads((HERE / "videos.json").read_text(encoding="utf-8"))["channel"]
+    yt = service()
+    ch = yt.channels().list(part="brandingSettings,snippet", mine=True).execute()["items"][0]
+    print(f"Channel: {ch['snippet']['title']}")
+    branding = ch.get("brandingSettings", {})
+    branding.setdefault("channel", {})
+    branding["channel"]["description"] = meta["description"]
+    branding["channel"]["keywords"] = meta["keywords"]
+    if meta.get("country"):
+        branding["channel"]["country"] = meta["country"]
+    if meta.get("banner"):
+        up = yt.channelBanners().insert(media_body=MediaFileUpload(str((HERE / meta["banner"]).resolve()), mimetype="image/png")).execute()
+        branding.setdefault("image", {})["bannerExternalUrl"] = up["url"]
+        print("  banner uploaded")
+    yt.channels().update(part="brandingSettings", body={"id": ch["id"], "brandingSettings": branding}).execute()
+    print("  description and keywords set")
+    print("  (the profile picture can only be changed in YouTube Studio → Customization → Branding)")
+
+
 def reason(e: HttpError) -> str:
     try:
         return json.loads(e.content)["error"]["errors"][0]["reason"]
@@ -189,6 +210,8 @@ def main():
         status(args[1])
     elif cmd == "publish" and len(args) == 2:
         publish(args[1])
+    elif cmd == "channel":
+        channel()
     elif cmd == "signout":
         TOKEN.unlink(missing_ok=True)
         print("Signed out (token deleted). To also revoke access: myaccount.google.com/permissions")
