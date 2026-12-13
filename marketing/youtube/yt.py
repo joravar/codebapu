@@ -50,7 +50,8 @@ def service():
     if not creds or not creds.valid:
         flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT), SCOPES)
         print("A browser window will open: sign in with the YouTube account and click Allow.")
-        creds = flow.run_local_server(port=0, prompt="consent")
+        # select_account: always show the account chooser, so the right account (and channel) is picked.
+        creds = flow.run_local_server(port=0, prompt="consent select_account")
         SECRETS.mkdir(parents=True, exist_ok=True)
         TOKEN.write_text(creds.to_json(), encoding="utf-8")
     return build("youtube", "v3", credentials=creds)
@@ -198,6 +199,8 @@ def reason(e: HttpError) -> str:
 
 
 def main():
+    # The Windows console defaults to cp1252, which can't print arrows or emoji in titles.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     if not args:
         sys.exit(__doc__)
