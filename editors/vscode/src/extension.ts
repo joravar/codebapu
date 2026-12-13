@@ -10,6 +10,11 @@ const SYSTEM_PROMPT =
   "You are CodeBapu, a coding assistant running on the user's own machine. " +
   'Answer precisely and concisely. Put code in fenced blocks with a language tag.';
 const MAX_CONTEXT_CHARS = 16_000;
+const SUGGEST_PROMPT =
+  'You predict what a developer will type next in a chat with their coding assistant. ' +
+  'Given the end of the conversation, reply with only the single most likely next message from the developer: ' +
+  'a short, concrete request or question (at most 12 words), written as they would type it, with no quotes or explanation. ' +
+  'If nothing obvious follows, reply NONE.';
 
 let engine: Engine | undefined;
 let ready: Promise<unknown> | undefined;
@@ -265,6 +270,22 @@ function autoApproveEdits(): boolean {
   return vscode.workspace.getConfiguration('codebapu.agent').get<boolean>('autoApproveEdits', false);
 }
 
+/** One short line from the model's reply, or '' when it has nothing useful. */
+function cleanSuggestion(raw: string): string {
+  const line =
+    raw
+      .replace(/<think>[\s\S]*?<\/think>/g, '')
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l) ?? '';
+  const text = line
+    .replace(/^(developer|user|next message)\s*:\s*/i, '')
+    .replace(/^["'`*]+|["'`*]+$/g, '')
+    .trim();
+  if (!text || /^none\.?$/i.test(text) || text.length > 120) return '';
+  return text;
+}
+
 function allowedCommands(): string[] {
   return vscode.workspace.getConfiguration('codebapu.agent').get<string[]>('allowedCommands', []);
 }
@@ -315,6 +336,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
     { resolve: (ok: boolean) => void; edit?: EditProposal; prefixes?: string[] }
   >();
   private nextApproval = 0;
+  /** The background request for a next-message suggestion, if one is running. */
+  private suggesting: { id: number; engine: Engine } | undefined;
   private isReady = false;
   private readyWaiters: (() => void)[] = [];
   /** Every edit applied during the current agent run, in order. */
@@ -439,6 +462,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
 
   newChat() {
     this.stop();
+    this.cancelSuggestion();
     this.conv = { messages: [] };
     void this.ctx.workspaceState.update(LAST_CONVERSATION_KEY, undefined);
     this.post({ type: 'cleared' });
@@ -602,6 +626,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
 
   private async send(text: string, includeContext: boolean, agent: boolean) {
     if (this.running || !text.trim()) return;
+    this.cancelSuggestion();
     const context = includeContext ? editorContext() : undefined;
     const conv = this.conv;
     const labels = context ? [context.label] : [];
@@ -658,10 +683,52 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
       if (reply) {
         conv.messages.push({ role: 'assistant', content: reply });
         this.save(conv);
+        void this.suggestNext(conv);
       } else if (pushed) {
         conv.messages.pop();
       }
     }
+  }
+
+  /** Ghost text for the chat box: the person's likely next message, from one short request. */
+  private async suggestNext(conv: { messages: StoredMessage[] }) {
+    if (!vscode.workspace.getConfiguration('codebapu.chat').get<boolean>('suggestNext', true)) return;
+    this.cancelSuggestion();
+    try {
+      const eng = await getEngine(this.ctx);
+      const model = await resolveModel(this.ctx);
+      const recent = conv.messages
+        .slice(-4)
+        .map((m) => {
+          const text = m.role === 'user' ? (m.text ?? m.content) : m.content;
+          return `${m.role === 'user' ? 'Developer' : 'Assistant'}: ${text.length > 1500 ? '…' + text.slice(-1500) : text}`;
+        })
+        .join('\n\n');
+      let out = '';
+      const call = eng.chat(
+        model,
+        [
+          { role: 'system', content: SUGGEST_PROMPT },
+          { role: 'user', content: `${recent}\n\nThe developer's next message:` },
+        ],
+        (t) => (out += t),
+      );
+      const mine = { id: call.id, engine: eng };
+      this.suggesting = mine;
+      await call.done;
+      if (this.suggesting !== mine || this.running || conv !== this.conv) return;
+      this.suggesting = undefined;
+      const text = cleanSuggestion(out);
+      if (text) this.post({ type: 'suggestion', text });
+    } catch {
+      // A suggestion is a nicety: never report its failures.
+    }
+  }
+
+  private cancelSuggestion() {
+    if (this.suggesting) this.suggesting.engine.cancel(this.suggesting.id);
+    this.suggesting = undefined;
+    this.post({ type: 'suggestion', text: '' });
   }
 
   /** Agent mode: the engine reads, searches and proposes edits; each edit and command waits for the person. */

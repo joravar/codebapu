@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Ghost text in the chat box: after each answer, CodeBapu suggests your likely next message; press Tab to use it (`codebapu.chat.suggestNext`).
+
 ## 0.1.1
 
 - Agent mode asks before fewer commands, like Claude Code: with auto-apply edits on, file commands inside the workspace (`del`, `mkdir`, `copy`, `move`, `echo > file`) run without asking.

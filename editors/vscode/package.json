@@ -343,6 +343,11 @@
           "default": "",
           "markdownDescription": "Embedding model for semantic search. Empty: the model the hardware report recommends (e.g. `embeddinggemma`), or keyword search when none is installed. `none`: keyword search only."
         },
+        "codebapu.chat.suggestNext": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After each answer, suggest your likely next message as grey text in the chat box; press `Tab` to use it. Costs one short extra request to the model."
+        },
         "codebapu.agent.maxSteps": {
           "type": "integer",
           "default": 100,

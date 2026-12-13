@@ -6,6 +6,7 @@
 
 - **Chat** in the right sidebar. The open file, or your selection, is attached when the file chip is on. Chats are saved per workspace.
 - **@-mentions**: type `@` to attach a file, `@tabs` for every open tab, `@workspace` to search the whole project, `@problems` for errors, `@diff` for your changes, or `@sym:Name` for a function or type.
+- **Next-step suggestions**: after each answer, the chat box shows your likely next message as grey text; press *Tab* to use it, or just type something else.
 - **Agent mode**: switch the composer to *Agent* and describe a change. CodeBapu reads and searches your code, proposes edits as diffs, and runs commands such as your tests. Read-only, build, test and lint commands run at once; risky ones (deleting, installing, pushing...) wait for you to click *Run*, or *Always allow* to stop asking for that command in this workspace. With *auto-apply edits* on, file commands inside the project (`del`, `mkdir`, `copy`, `echo > file`) run without asking too. Edits wait for *Apply*, unless you tick *auto-apply edits*, which applies them at once with *View diff* and *Undo* in the chat.
 - **Inline edits (Ctrl+I)**: describe a change to the selected lines and accept or reject it in place. The lightbulb offers **Fix with CodeBapu** on errors, and **Explain**, **Write tests** and **Add documentation** on a selection.
 - **Git**: the ✨ button in Source Control writes your commit message; **Review Uncommitted Changes** reviews your diff.

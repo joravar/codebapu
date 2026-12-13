@@ -91,7 +91,26 @@ Click for the hardware report.`;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    input.placeholder = mode === 'agent' ? 'Tell CodeBapu what to change… (@ to mention)' : 'Ask CodeBapu… (@ to mention)';
+    setPlaceholder();
+  }
+
+  // ------------------------------------------------------------ ghost text
+
+  /** The suggested next message, shown in the empty box; Tab takes it. */
+  let ghost = '';
+
+  function setPlaceholder() {
+    input.classList.toggle('ghost', !!ghost);
+    input.placeholder = ghost
+      ? `${ghost}   (Tab)`
+      : mode === 'agent'
+        ? 'Tell CodeBapu what to change… (@ to mention)'
+        : 'Ask CodeBapu… (@ to mention)';
+  }
+
+  function setGhost(text) {
+    ghost = text || '';
+    setPlaceholder();
   }
 
   // ------------------------------------------------------------ mentions
@@ -496,6 +515,17 @@ Click for the hardware report.`;
         return closeSuggest();
       }
     }
+    if (ghost && !input.value && (e.key === 'Tab' || e.key === 'ArrowRight') && !e.shiftKey) {
+      e.preventDefault();
+      input.value = ghost;
+      setGhost('');
+      autosize();
+      return;
+    }
+    if (ghost && e.key === 'Escape' && !input.value) {
+      e.preventDefault();
+      return setGhost('');
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       form.requestSubmit();
@@ -567,7 +597,12 @@ Click for the hardware report.`;
         contextLabel = m.label;
         renderChip();
         break;
+      case 'suggestion':
+        if (!busy) setGhost(m.text);
+        else setGhost('');
+        break;
       case 'start':
+        setGhost('');
         addUser(m.text, m.contextLabel, m.agent);
         current = addAssistant();
         setBusy(true);
@@ -702,6 +737,7 @@ Click for the hardware report.`;
         setBusy(false);
         break;
       case 'cleared':
+        setGhost('');
         for (const n of [...log.children]) if (n !== welcome) n.remove();
         welcome.hidden = false;
         current = null;
