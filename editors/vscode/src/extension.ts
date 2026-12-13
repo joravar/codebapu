@@ -37,6 +37,14 @@ function findEngineBinary(ctx: vscode.ExtensionContext): string {
   if (!found.length) {
     throw new Error('CodeBapu engine not found. Run `cargo build` in the repository, or set codebapu.enginePath.');
   }
+  if (process.platform !== 'win32') {
+    // A VSIX does not always keep the executable bit of the bundled engine.
+    try {
+      fs.chmodSync(found[0], 0o755);
+    } catch {
+      // Read-only install: launching will report the real problem.
+    }
+  }
   return found[0];
 }
 
