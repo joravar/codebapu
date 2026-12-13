@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Commands with `|`, `&&` or `>` inside quotes (e.g. `cargo check 2>&1 | grep -E "(warning|error)"`) no longer ask for approval by mistake.
 - Ghost text in the chat box: after each answer, CodeBapu suggests your likely next message; press Tab to use it (`codebapu.chat.suggestNext`).
 
 ## 0.1.1

@@ -600,11 +600,12 @@ pub fn command_risk(command: &str, allowed: &[String]) -> Option<String> {
         return Some("it has several lines".into());
     }
     let unredirected = without_harmless_redirects(cmd);
-    if unredirected.contains('>') {
+    if !unquoted(&unredirected, '>').is_empty() {
         return Some("it writes output to a file".into());
     }
     let allowed: Vec<String> = allowed.iter().map(|a| a.trim().to_ascii_lowercase()).filter(|a| !a.is_empty()).collect();
     for segment in segments(&unredirected) {
+        let segment = segment.as_str();
         let tokens: Vec<String> = segment.split_whitespace().map(normalize_token).collect();
         let Some(program) = tokens.first() else { continue };
         let matches = |prefix: &str| {
@@ -638,14 +639,41 @@ fn without_harmless_redirects(cmd: &str) -> String {
         .fold(cmd.to_ascii_lowercase(), |s, r| s.replace(r, " "))
 }
 
-/// The parts of a chain: split on `&&`, `||`, `;`, `|` and `&`.
-fn segments(cmd: &str) -> Vec<&str> {
-    cmd.split("&&")
-        .flat_map(|s| s.split("||"))
-        .flat_map(|s| s.split([';', '|', '&']))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect()
+/// Characters that quote in the platform shell. cmd.exe only knows `"`.
+fn is_quote(c: char) -> bool {
+    c == '"' || (!cfg!(windows) && c == '\'')
+}
+
+/// Byte offsets of `ch` outside quotes.
+fn unquoted(cmd: &str, ch: char) -> Vec<usize> {
+    let mut quote: Option<char> = None;
+    let mut found = vec![];
+    for (i, c) in cmd.char_indices() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if is_quote(c) => quote = Some(c),
+            None if c == ch => found.push(i),
+            None => {}
+        }
+    }
+    found
+}
+
+/// The parts of a chain: split on `&&`, `||`, `;`, `|` and `&` outside quotes.
+fn segments(cmd: &str) -> Vec<String> {
+    let mut cuts: Vec<usize> = ['&', '|', ';'].iter().flat_map(|&c| unquoted(cmd, c)).collect();
+    cuts.sort_unstable();
+    let mut out = vec![];
+    let mut start = 0;
+    for cut in cuts.into_iter().chain([cmd.len()]) {
+        let part = cmd[start..cut].trim();
+        if !part.is_empty() {
+            out.push(part.to_owned());
+        }
+        start = (cut + 1).min(cmd.len());
+    }
+    out
 }
 
 /// Commands that create, copy, move or delete files.
@@ -679,10 +707,10 @@ pub fn workspace_file_command(command: &str, allowed: &[String]) -> bool {
         return false;
     }
     let text = without_harmless_redirects(cmd);
-    segments(&text).into_iter().all(|segment| {
-        let (run, target) = match segment.split_once('>') {
-            Some((run, rest)) => (run.trim(), Some(rest.trim_start_matches('>').trim())),
-            None => (segment, None),
+    segments(&text).iter().all(|segment| {
+        let (run, target) = match unquoted(segment, '>').first() {
+            Some(&i) => (segment[..i].trim(), Some(segment[i + 1..].trim_start_matches('>').trim())),
+            None => (segment.as_str(), None),
         };
         if let Some(target) = target {
             let mut words = target.split_whitespace();
@@ -710,11 +738,12 @@ pub fn command_prefixes(command: &str) -> Vec<String> {
         return vec![];
     }
     let text = without_harmless_redirects(cmd);
-    if text.contains('>') {
+    if !unquoted(&text, '>').is_empty() {
         return vec![];
     }
     let mut out: Vec<String> = vec![];
     for segment in segments(&text) {
+        let segment = segment.as_str();
         if command_risk(segment, &[]).is_none() {
             continue;
         }
@@ -1017,5 +1046,21 @@ Done.");
         assert_eq!(command_prefixes("python script.py"), vec!["python"]);
         assert!(command_prefixes("echo x > a.txt").is_empty());
         assert!(command_prefixes("cargo test").is_empty());
+    }
+
+    #[test]
+    fn ignores_pipes_and_redirects_inside_quotes() {
+        let none: [String; 0] = [];
+        for safe in [
+            r#"cargo check 2>&1 | grep -E "(warning|error)""#,
+            r#"git log --oneline | findstr "fix|feat""#,
+            r#"grep -n "->" src/main.rs"#,
+            r#"rg "a && b; c" src"#,
+        ] {
+            assert_eq!(command_risk(safe, &none), None, "{safe}");
+        }
+        // Outside the quotes, the pipe and redirect still count.
+        assert!(command_risk(r#"grep "x" src | rm -rf build"#, &none).is_some());
+        assert!(command_risk(r#"echo "a|b" > out.txt"#, &none).is_some());
     }
 }
