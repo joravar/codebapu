@@ -1,0 +1,26 @@
+{
+  "playlist": {
+    "title": "CodeBapu",
+    "description": "CodeBapu: a free, open-source AI coding assistant for VS Code that runs on your own machine."
+  },
+  "videos": {
+    "youtube": {
+      "file": "../video/out/codebapu-youtube.mp4",
+      "thumbnail": "../channel/thumbnail.png",
+      "captions": "../video/out/youtube/codebapu-youtube.srt",
+      "title": "CodeBapu: a free AI coding assistant that runs 100% on your machine",
+      "description": "CodeBapu is a free, open-source AI coding assistant for VS Code that runs models locally with Ollama: your code never leaves your machine.\n\n• Picks models that fit your GPU and memory\n• Chat with your codebase (@workspace, files, symbols)\n• Local code completions: press Tab\n• Ctrl+I inline edits with a reviewable diff\n• Agent mode: reads, edits and runs your tests; risky commands ask first\n• Suggests your next step\n• Offline with Ollama, or NVIDIA Nemotron Ultra in the cloud with your own key; switch back in one click\n• Rust engine · Windows, macOS, Linux · x64 and ARM\n\nInstall: search \"CodeBapu\" in VS Code, or\nhttps://marketplace.visualstudio.com/items?itemName=sarvaiya.codebapu\nSource (MIT): https://github.com/joravar/codebapu\n\nChapters\n0:00 CodeBapu: AI that stays on your machine\n0:24 Models that fit your hardware & chat\n0:40 Local completions & Ctrl+I edits\n0:53 Agent mode\n1:12 Ollama offline or Nemotron Ultra in the cloud\n\nThis video was made with AI: synthetic narration and animated UI recreations.\n\n#vscode #ollama #localllm #ai #coding #opensource",
+      "tags": ["codebapu", "vs code extension", "offline ai", "local llm", "ollama", "ai coding assistant", "copilot alternative", "open source", "privacy", "rust", "nemotron"],
+      "category": "28",
+      "privacy": "private"
+    },
+    "short": {
+      "file": "../video/out/codebapu-reel.mp4",
+      "title": "AI coding that never leaves your machine 🔒 #shorts",
+      "description": "CodeBapu: free, open source, runs on your GPU with Ollama, or NVIDIA Nemotron Ultra when you want the cloud.\nSearch \"CodeBapu\" in VS Code.\nhttps://marketplace.visualstudio.com/items?itemName=sarvaiya.codebapu\n\nMade with AI: synthetic narration and animated UI recreations.\n\n#vscode #ai #coding #programming #ollama #opensource #developer #localllm",
+      "tags": ["codebapu", "vs code", "offline ai", "ollama", "shorts"],
+      "category": "28",
+      "privacy": "private"
+    }
+  }
+}
