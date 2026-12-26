@@ -74,9 +74,9 @@ Continue's extension stopped getting updates in mid-2026, Roo Code shut down in 
 - Your Ollama models are used as they are; nothing needs to be downloaded again.
 - Turn off the other extension's inline completions so the two do not compete.
 
-## NVIDIA Nemotron Ultra (cloud)
+## NVIDIA Nemotron (cloud)
 
-Run **CodeBapu: Use NVIDIA Nemotron Ultra (cloud, API key)** and paste a key from [build.nvidia.com](https://build.nvidia.com). Chat and Agent mode then use `nvidia/nemotron-3-ultra-550b-a55b` on NVIDIA's servers, while inline completions and workspace search keep running on local Ollama, so your code is only sent when you chat. Nemotron answers directly, without thinking first; turn thinking on with `codebapu.nvidia.thinking` for hard problems. **CodeBapu: Switch Provider** (or the bottom of the chat's model menu) takes you back to local models.
+Run **CodeBapu: Use NVIDIA Nemotron (cloud, API key)** and paste a key from [build.nvidia.com](https://build.nvidia.com). Chat and Agent mode then use `nvidia/nemotron-3.5-super-vl-120b-a12b` on NVIDIA's servers (or another model from the chat's model menu; if NVIDIA does not serve a model to your key, CodeBapu switches to another Nemotron model and says so), while inline completions and workspace search keep running on local Ollama, so your code is only sent when you chat. Nemotron answers directly, without thinking first; turn thinking on with `codebapu.nvidia.thinking` for hard problems. **CodeBapu: Switch Provider** (or the bottom of the chat's model menu) takes you back to local models.
 
 ## Settings
 

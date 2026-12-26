@@ -14,6 +14,7 @@ pub mod git;
 mod hardware;
 mod history;
 pub mod index;
+mod nvidia;
 mod ollama;
 mod openai;
 mod provider;
@@ -33,6 +34,7 @@ pub use fit::{
 pub use hardware::{detect as detect_hardware, Gpu, Hardware};
 pub use history::{make_title, Conversation, ConversationStore, ConversationSummary, StoredMessage};
 pub use ollama::{ollama_running, pull_model, OllamaProvider, PullProgress};
+pub use nvidia::{set_notice_handler, NvidiaProvider, NVIDIA_FALLBACK_MODELS};
 pub use openai::OpenAiCompatibleProvider;
 pub use index::{Chunk, Hit, Index, IndexStatus};
 pub use workspace::{TextMatch, Workspace};

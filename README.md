@@ -34,9 +34,9 @@ stdio, other editors (Neovim, Zed, JetBrains) can reuse it later.
 |---|---|---|
 | `ollama` | Ollama native API | `http://localhost:11434` |
 | `openai-compatible` | llama.cpp `llama-server`, LM Studio, vLLM, LocalAI, cloud providers | `http://localhost:1234/v1` |
-| `nvidia` | NVIDIA's hosted API (build.nvidia.com); Nemotron 3 Ultra (`nvidia/nemotron-3-ultra-550b-a55b`) by default | `https://integrate.api.nvidia.com/v1` |
+| `nvidia` | NVIDIA's hosted API (build.nvidia.com); Nemotron 3.5 Super (`nvidia/nemotron-3.5-super-vl-120b-a12b`) by default | `https://integrate.api.nvidia.com/v1` |
 
-**CodeBapu: Use NVIDIA Nemotron Ultra** asks for an API key (stored in VS Code
+**CodeBapu: Use NVIDIA Nemotron** asks for an API key (stored in VS Code
 secret storage, separate from the OpenAI-compatible key) and switches chat and
 Agent mode to it. Choosing `nvidia` allows NVIDIA's API host and no other
 remote endpoint. Nemotron's thinking is off by default, so answers start

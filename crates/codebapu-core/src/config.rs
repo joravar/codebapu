@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use serde::Deserialize;
 
-use crate::{OllamaProvider, OpenAiCompatibleProvider, Provider, ProviderError};
+use crate::{NvidiaProvider, OllamaProvider, OpenAiCompatibleProvider, Provider, ProviderError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -16,7 +16,7 @@ pub enum ProviderKind {
 /// NVIDIA's hosted, OpenAI-compatible endpoint.
 pub const NVIDIA_ENDPOINT: &str = "https://integrate.api.nvidia.com/v1";
 /// The model CodeBapu uses on NVIDIA unless told otherwise.
-pub const NVIDIA_DEFAULT_MODEL: &str = "nvidia/nemotron-3-ultra-550b-a55b";
+pub const NVIDIA_DEFAULT_MODEL: &str = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 /// NVIDIA's own examples ask for this much; its reasoning models need room to think.
 const NVIDIA_MAX_TOKENS: u32 = 16_384;
 
@@ -79,11 +79,11 @@ pub fn build_provider(cfg: &ProviderConfig) -> Result<Arc<dyn Provider>, Provide
             &cfg.endpoint,
             cfg.api_key.clone(),
         )),
-        ProviderKind::Nvidia => Arc::new(
+        ProviderKind::Nvidia => Arc::new(NvidiaProvider::new(
             OpenAiCompatibleProvider::new(client, &cfg.endpoint, cfg.api_key.clone())
                 .with_max_tokens(NVIDIA_MAX_TOKENS)
                 .with_thinking(cfg.thinking),
-        ),
+        )),
     })
 }
 

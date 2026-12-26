@@ -57,7 +57,7 @@ function findEngineBinary(ctx: vscode.ExtensionContext): string {
 }
 
 const NVIDIA_ENDPOINT = 'https://integrate.api.nvidia.com/v1';
-const NVIDIA_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+const NVIDIA_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 
 function providerKind(): string {
   return vscode.workspace.getConfiguration('codebapu').get<string>('provider', 'ollama');
@@ -377,6 +377,10 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
       eng.onRequest('agent/approveEdit', (p) => this.approveEdit(p));
       eng.onRequest('agent/approveCommand', (p) => this.approveCommand(p));
       eng.onRequest('editor/problems', (p) => this.problems(p));
+      eng.onNotification('engine/notice', (p: { text: string }) => {
+        if (this.view?.visible) this.post({ type: 'advice', level: 'muted', text: p.text, actions: [] });
+        else void vscode.window.showInformationMessage(p.text);
+      });
       eng.onNotification('agent/event', (p: { runId: number; event: unknown }) => {
         if (this.running?.id === p.runId) this.post({ type: 'step', event: p.event });
       });
@@ -696,7 +700,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
         why: configured
           ? 'chosen by you'
           : nvidia
-            ? "NVIDIA's largest Nemotron model"
+            ? "a large Nemotron model that handles Agent mode's tool calls well"
             : report.recommendedReason ?? 'first model the server lists',
       });
     } catch (err) {
@@ -1296,7 +1300,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       const current = providerKind();
       const items = [
         { provider: 'ollama', label: '$(device-desktop) Local models (Ollama)', detail: 'Offline: everything stays on this machine' },
-        { provider: 'nvidia', label: '$(cloud) NVIDIA Nemotron Ultra', detail: "Cloud: chats go to NVIDIA's servers (API key)" },
+        { provider: 'nvidia', label: '$(cloud) NVIDIA Nemotron', detail: "Cloud: chats go to NVIDIA's servers (API key)" },
         { provider: 'openai-compatible', label: '$(server) OpenAI-compatible server', detail: 'LM Studio, llama.cpp, vLLM… at codebapu.endpoint' },
       ].map((i) => ({ ...i, description: i.provider === current ? 'in use' : undefined }));
       const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Where should CodeBapu run models?' });
@@ -1314,7 +1318,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codebapu.useNvidia', async () => {
       if (!(await ctx.secrets.get(apiKeySecret('nvidia')))) {
         const key = await vscode.window.showInputBox({
-          title: 'Use NVIDIA Nemotron Ultra',
+          title: 'Use NVIDIA Nemotron',
           prompt:
             'Your NVIDIA API key from build.nvidia.com (starts with nvapi-). It is stored in VS Code secret storage. Chats will be sent to NVIDIA.',
           password: true,
@@ -1328,7 +1332,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       await c.update('model', undefined, vscode.ConfigurationTarget.Global);
       await vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`);
       void vscode.window.showInformationMessage(
-        'CodeBapu now uses NVIDIA Nemotron 3 Ultra for chat and Agent mode. Inline completions and workspace search keep running on local Ollama, so code is not sent while you type. Switch back with "CodeBapu: Switch Provider".',
+        'CodeBapu now uses NVIDIA Nemotron 3.5 Super for chat and Agent mode. Inline completions and workspace search keep running on local Ollama, so code is not sent while you type. Switch back with "CodeBapu: Switch Provider".',
       );
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {

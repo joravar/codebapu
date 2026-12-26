@@ -26,6 +26,7 @@
 //!   chat/delta              {id, text}
 //!   chat/thinking           {id, text}  the model's reasoning, before its answer
 //!   chat/usage              {id, promptTokens, completionTokens}  at the end, when the server reports it
+//!   engine/notice           {text}  something the user should know once, e.g. a model substituted
 
 mod project;
 
@@ -489,6 +490,10 @@ async fn handle(msg: Incoming, st: Arc<State>, tx: Out) {
 #[tokio::main]
 async fn main() {
     let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
+    let notices = tx.clone();
+    codebapu_core::set_notice_handler(move |text| {
+        let _ = notices.send(json!({ "jsonrpc": "2.0", "method": "engine/notice", "params": { "text": text } }));
+    });
     let writer = tokio::spawn(async move {
         let mut out = tokio::io::stdout();
         while let Some(msg) = rx.recv().await {
