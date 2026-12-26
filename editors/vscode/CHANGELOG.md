@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
 - Installs on VS Code 1.106 and later (was 1.150).
 - Also published to Open VSX, for Cursor, Windsurf and VSCodium.
