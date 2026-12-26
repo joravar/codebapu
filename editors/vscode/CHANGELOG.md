@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.5
 
 - **Guided setup:** run *CodeBapu: Set Up Local Models*, or click *Set up local models* in the chat. It finds, starts or installs Ollama, then downloads a chat, completion and search model picked for your RAM and GPU. You see the sizes first, and a progress bar while they download.
 - **Get started guide:** a four-step walkthrough. Its steps tick themselves off as you finish them.

@@ -2,7 +2,7 @@
   "name": "codebapu",
   "displayName": "CodeBapu – Local AI Coding Agent & Autocomplete (Ollama)",
   "description": "Free, offline AI coding assistant for Ollama, LM Studio and llama.cpp: local tab completions, chat, agent mode and Ctrl+I edits. Picks models for your hardware. No account, no telemetry.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "license": "MIT",
   "icon": "media/icon.png",
   "galleryBanner": {
