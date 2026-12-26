@@ -2,7 +2,7 @@
   "name": "codebapu",
   "displayName": "CodeBapu – Local AI Coding Agent & Autocomplete (Ollama)",
   "description": "Free, offline AI coding assistant for Ollama, LM Studio and llama.cpp: local tab completions, chat, agent mode and Ctrl+I edits. Picks models for your hardware. No account, no telemetry.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "license": "MIT",
   "icon": "media/icon.png",
   "galleryBanner": {
@@ -157,7 +157,7 @@
       },
       {
         "command": "codebapu.useNvidia",
-        "title": "Use NVIDIA Nemotron Ultra (cloud, API key)",
+        "title": "Use NVIDIA Nemotron (cloud, API key)",
         "category": "CodeBapu"
       },
       {
@@ -333,7 +333,7 @@
           "enumDescriptions": [
             "Ollama's native API",
             "Any OpenAI-compatible server: llama.cpp, LM Studio, vLLM, or a cloud provider",
-            "NVIDIA's hosted API (build.nvidia.com), Nemotron 3 Ultra by default. Sends chats to NVIDIA; needs an API key (CodeBapu: Set API Key)."
+            "NVIDIA's hosted API (build.nvidia.com), Nemotron 3.5 Super by default. Sends chats to NVIDIA; needs an API key (CodeBapu: Set API Key)."
           ],
           "default": "ollama",
           "description": "Which kind of model server to talk to."

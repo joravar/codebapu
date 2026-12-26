@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6
+
+- **NVIDIA works on the first message again:** NVIDIA lists Nemotron 3 Ultra but does not serve it to every API key, which answered `HTTP 404 ... Not found for account`. The default is now Nemotron 3.5 Super (`nvidia/nemotron-3.5-super-vl-120b-a12b`).
+- **Automatic fallback:** if NVIDIA does not serve the chosen model to your key, CodeBapu switches to another Nemotron model, tells you once, and keeps using it for the session. Chat, Agent mode and Ctrl+I edits all get this.
+- The NVIDIA command and menu entries are now called *NVIDIA Nemotron*, without "Ultra".
+
 ## 0.1.5
 
 - **Guided setup:** run *CodeBapu: Set Up Local Models*, or click *Set up local models* in the chat. It finds, starts or installs Ollama, then downloads a chat, completion and search model picked for your RAM and GPU. You see the sizes first, and a progress bar while they download.
