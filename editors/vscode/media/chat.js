@@ -486,6 +486,55 @@ Click for the hardware report.`;
     scrollDown();
   }
 
+  /** A note with buttons; each sends a setup action to the extension. */
+  function actionNote(cls, text, actions) {
+    const box = el('div', 'note ' + cls, text);
+    const row = el('div', 'actions');
+    for (const [label, action] of actions) {
+      const b = el('button', 'secondary', label);
+      b.type = 'button';
+      b.addEventListener('click', () => vscode.postMessage({ type: 'setupAction', action }));
+      row.append(b);
+    }
+    box.append(row);
+    log.append(box);
+    scrollDown();
+  }
+
+  const setupBox = $('setup');
+
+  /** First run: what is missing, and one button that fixes it. */
+  function renderSetup(m) {
+    setupBox.textContent = '';
+    setupBox.hidden = !m.show;
+    if (!m.show) return;
+    // The card explains the missing server; a raw connection error under it only repeats that.
+    for (const n of log.querySelectorAll('.note.error')) if (/could not reach/.test(n.textContent)) n.remove();
+    const title = !m.ollama ? (m.installed ? 'Ollama is not running' : 'One step left: install Ollama') : 'Download a model to start';
+    setupBox.append(el('h3', '', title));
+    const chat = m.missing.find((p) => p.role === 'chat');
+    const body = !m.ollama
+      ? m.installed
+        ? 'CodeBapu runs models on this machine through Ollama. Start it, and CodeBapu downloads the models that fit.'
+        : 'CodeBapu runs models on this machine through Ollama (free). Set up installs it and downloads models that fit'
+      : `CodeBapu picked models for this machine${m.machine ? ' (' + m.machine + ')' : ''}: ` +
+        m.missing.map((p) => `${p.model} for ${p.role} (${p.size})`).join(', ') + '.';
+    setupBox.append(el('p', '', !m.ollama && !m.installed && m.machine ? `${body} (${m.machine}).` : body));
+    const row = el('div', 'actions');
+    const primary = el('button', 'primary', !m.ollama ? (m.installed ? 'Start Ollama and set up' : 'Set up local models') : `Download ${chat ? chat.model : 'models'}`);
+    primary.type = 'button';
+    primary.addEventListener('click', () => vscode.postMessage({ type: 'setupAction', action: 'setup' }));
+    row.append(primary);
+    for (const [label, action] of [['Try NVIDIA cloud now', 'nvidia'], ['Setup guide', 'guide']]) {
+      const b = el('button', 'secondary', label);
+      b.type = 'button';
+      b.addEventListener('click', () => vscode.postMessage({ type: 'setupAction', action }));
+      row.append(b);
+    }
+    setupBox.append(row);
+    setupBox.append(el('p', 'hint', 'Nothing leaves this machine with local models. The NVIDIA option sends chats to NVIDIA with your own free API key, and works while models download.'));
+  }
+
   // ------------------------------------------------------------ events
 
   form.addEventListener('submit', (e) => {
@@ -546,6 +595,7 @@ Click for the hardware report.`;
     mode = b.dataset.mode === 'agent' ? 'agent' : 'ask';
     vscode.setState({ ...(vscode.getState() || {}), mode });
     renderMode();
+    vscode.postMessage({ type: 'mode', mode });
     input.focus();
   });
 
@@ -593,6 +643,12 @@ Click for the hardware report.`;
         if (m.error) note('error', m.error);
         break;
       }
+      case 'setup':
+        renderSetup(m);
+        break;
+      case 'advice':
+        actionNote(m.level || 'warn', m.text, m.actions || []);
+        break;
       case 'context':
         contextLabel = m.label;
         renderChip();
@@ -728,6 +784,7 @@ Click for the hardware report.`;
         setBusy(false);
         break;
       case 'error':
+        if (!current && !setupBox.hidden && /could not reach/.test(m.text)) break;
         if (current && !current.raw) {
           if (current.steps) current.body.remove();
           else current.body.closest('.turn')?.remove();
@@ -764,6 +821,7 @@ Click for the hardware report.`;
 
   renderChip();
   renderMode();
+  if (mode === 'agent') vscode.postMessage({ type: 'mode', mode });
   autosize();
   vscode.postMessage({ type: 'ready' });
 })();

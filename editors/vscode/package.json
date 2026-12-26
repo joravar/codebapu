@@ -1,7 +1,7 @@
 {
   "name": "codebapu",
-  "displayName": "CodeBapu",
-  "description": "Your Code. Your AI. Your Machine. Offline-first AI coding assistant.",
+  "displayName": "CodeBapu – Local AI Coding Agent & Autocomplete (Ollama)",
+  "description": "Free, offline AI coding assistant for Ollama, LM Studio and llama.cpp: local tab completions, chat, agent mode and Ctrl+I edits. Picks models for your hardware. No account, no telemetry.",
   "version": "0.1.4",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -20,19 +20,35 @@
   },
   "keywords": [
     "ai",
+    "ai assistant",
     "offline",
     "local",
+    "local llm",
     "ollama",
+    "lm studio",
+    "llama.cpp",
+    "vllm",
+    "openai compatible",
     "llm",
-    "copilot",
     "autocomplete",
     "code completion",
+    "tab completion",
+    "fim",
     "chat",
     "agent",
+    "coding agent",
+    "inline edit",
     "privacy",
-    "nvidia",
+    "private ai",
+    "self-hosted",
+    "no telemetry",
+    "copilot alternative",
+    "free",
+    "open source",
+    "qwen",
     "nemotron",
-    "qwen"
+    "nvidia",
+    "rust"
   ],
   "pricing": "Free",
   "publisher": "sarvaiya",
@@ -50,6 +66,27 @@
   ],
   "contributes": {
     "commands": [
+      {
+        "command": "codebapu.setup",
+        "title": "Set Up Local Models",
+        "category": "CodeBapu",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "codebapu.pullModels",
+        "title": "Download Recommended Models",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.openWalkthrough",
+        "title": "Open Setup Guide",
+        "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.importRules",
+        "title": "Import Rules from Other Assistants (Continue, Cline, Roo, Cursor)",
+        "category": "CodeBapu"
+      },
       {
         "command": "codebapu.openChat",
         "title": "Open Chat",
@@ -184,6 +221,11 @@
         "command": "codebapu.reviewChanges",
         "title": "Review Uncommitted Changes",
         "category": "CodeBapu"
+      },
+      {
+        "command": "codebapu.completionAccepted",
+        "title": "Completion Accepted",
+        "category": "CodeBapu"
       }
     ],
     "viewsContainers": {
@@ -264,6 +306,10 @@
         {
           "command": "codebapu.inlineEdit.diff",
           "when": "codebapu.inlineEditPending"
+        },
+        {
+          "command": "codebapu.completionAccepted",
+          "when": "false"
         }
       ],
       "scm/title": [
@@ -435,6 +481,62 @@
         "id": "codebapu.editor",
         "label": "CodeBapu"
       }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get started with CodeBapu",
+        "description": "Local AI that runs on this machine: set up a model server, get models that fit your hardware, and try chat, completions and edits.",
+        "steps": [
+          {
+            "id": "ollama",
+            "title": "Set up a local model server",
+            "description": "CodeBapu runs models on this machine through Ollama. It finds Ollama, starts it, or installs it for you.\n[Set up local models](command:codebapu.setup)\nOr [try NVIDIA cloud now](command:codebapu.useNvidia) with your own free API key.",
+            "media": {
+              "markdown": "media/walkthrough/ollama.md"
+            },
+            "completionEvents": [
+              "onContext:codebapu.ollamaReady"
+            ]
+          },
+          {
+            "id": "models",
+            "title": "Download models that fit this PC",
+            "description": "CodeBapu picks a chat model, a fast completion model and a search model for your RAM and GPU, and shows the sizes first.\n[Download recommended models](command:codebapu.pullModels)\n[See the hardware report](command:codebapu.hardwareReport)",
+            "media": {
+              "markdown": "media/walkthrough/models.md"
+            },
+            "completionEvents": [
+              "onContext:codebapu.modelsReady"
+            ]
+          },
+          {
+            "id": "chat",
+            "title": "Open the chat",
+            "description": "The chat sits in the right-hand sidebar. Ask about the open file, or switch to Agent mode to make changes with your approval.\n[Open the chat](command:codebapu.openChat)\n[Import rules from Continue, Cline, Roo or Cursor](command:codebapu.importRules)",
+            "media": {
+              "markdown": "media/walkthrough/chat.md"
+            },
+            "completionEvents": [
+              "onView:codebapu.chatView",
+              "onCommand:codebapu.openChat",
+              "onContext:codebapu.chatOpened"
+            ]
+          },
+          {
+            "id": "edit",
+            "title": "Try Tab completion and Ctrl+I",
+            "description": "Pause while typing for ghost-text completions; Tab accepts. Select lines and press Ctrl+I to describe a change.\n[Edit the selection with Ctrl+I](command:codebapu.inlineEdit)",
+            "media": {
+              "markdown": "media/walkthrough/edit.md"
+            },
+            "completionEvents": [
+              "onCommand:codebapu.inlineEdit",
+              "onCommand:codebapu.completionAccepted"
+            ]
+          }
+        ]
+      }
     ]
   },
   "scripts": {
@@ -447,5 +549,6 @@
     "@types/node": "^22.0.0",
     "@types/vscode": "~1.90.0",
     "typescript": "^5.6.0"
-  }
+  },
+  "qna": "https://github.com/joravar/codebapu/discussions"
 }

@@ -11,6 +11,8 @@ interface Deps {
   /** Sends a request to the chat view, with the selection attached. */
   ask: (text: string) => Promise<void>;
   proposals: ProposalDocs;
+  /** The person kept an edit. */
+  accepted?: () => void;
 }
 
 interface Pending {
@@ -188,6 +190,7 @@ export class InlineEdits implements vscode.CodeLensProvider, vscode.CodeActionPr
   }
 
   async accept() {
+    if (this.pending) this.deps.accepted?.();
     this.settle();
   }
 

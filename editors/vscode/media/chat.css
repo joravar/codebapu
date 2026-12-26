@@ -420,20 +420,27 @@ select option {
   margin-top: 6px;
 }
 .approval .primary,
-.approval .secondary {
+.approval .secondary,
+.setup .primary,
+.setup .secondary,
+.note .secondary {
   border: none;
   border-radius: 4px;
   padding: 2px 10px;
   cursor: pointer;
 }
-.approval .primary {
+.approval .primary,
+.setup .primary {
   background: var(--vscode-button-background);
   color: var(--vscode-button-foreground);
 }
-.approval .primary:hover {
+.approval .primary:hover,
+.setup .primary:hover {
   background: var(--vscode-button-hoverBackground);
 }
-.approval .secondary {
+.approval .secondary,
+.setup .secondary,
+.note .secondary {
   background: var(--vscode-button-secondaryBackground);
   color: var(--vscode-button-secondaryForeground);
 }
@@ -527,4 +534,37 @@ select option {
 #input.ghost::placeholder {
   font-style: italic;
   opacity: 0.8;
+}
+
+/* First run: what is missing, with one main action. */
+.setup {
+  margin: 0 auto 22px;
+  max-width: 320px;
+  padding: 12px 14px;
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 6px;
+  text-align: left;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background);
+}
+.setup h3 {
+  margin: 0 0 6px;
+  font-size: 1.05em;
+  font-weight: 600;
+}
+.setup .actions,
+.note .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.setup .primary,
+.setup .secondary,
+.note .secondary {
+  padding: 4px 12px;
+}
+#welcome .setup .hint {
+  max-width: none;
+  margin-top: 10px;
 }

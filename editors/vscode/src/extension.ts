@@ -5,6 +5,9 @@ import { InlineCompletions } from './completions';
 import { InlineEdits } from './inlineEdit';
 import { ChatMessage, Engine } from './engine';
 import { EditProposal, lineDelta, Project, ProposalDocs } from './project';
+import { importRules } from './importRules';
+import { Rating } from './rating';
+import { Setup, SetupState } from './setup';
 
 const SYSTEM_PROMPT =
   "You are CodeBapu, a coding assistant running on the user's own machine. " +
@@ -181,6 +184,7 @@ interface ModelFit {
   sizeBytes?: number;
   parameterSize?: string;
   supportsFim?: boolean;
+  supportsTools?: boolean;
   quantization?: string;
   tier: 'good' | 'tight' | 'too-big' | 'unknown' | 'not-chat';
   placement: 'gpu' | 'split' | 'cpu' | 'unknown';
@@ -266,6 +270,17 @@ interface ConversationSummary {
   messageCount: number;
 }
 
+/** Why Agent mode may loop with this model; mirrors the engine's agent_advice. */
+function agentAdviceText(m: ModelFit): string | undefined {
+  if (m.supportsTools === false) return `${m.name} does not call tools natively, so Agent mode often fails with it`;
+  const match = /^([\d.]+)\s*([BM])$/i.exec(m.parameterSize ?? '');
+  if (!match) return undefined;
+  const b = parseFloat(match[1]) * (match[2].toUpperCase() === 'M' ? 0.001 : 1);
+  return b < 14
+    ? `${m.name} has ${b.toFixed(1)}B parameters; models under 14B often loop or describe changes instead of making them in Agent mode`
+    : undefined;
+}
+
 function autoApproveEdits(): boolean {
   return vscode.workspace.getConfiguration('codebapu.agent').get<boolean>('autoApproveEdits', false);
 }
@@ -347,6 +362,11 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly runs = new Map<string, EditProposal[]>();
   /** Edits applied without asking, by card id, so they can be shown or undone. */
   private readonly applied = new Map<string, EditProposal>();
+  /** Called when the person keeps something CodeBapu made (for the rating prompt). */
+  onUsed: () => void = () => {};
+  setup: Setup | undefined;
+  /** Models already warned about for Agent mode, this session. */
+  private readonly advised = new Set<string>();
 
   constructor(
     private readonly ctx: vscode.ExtensionContext,
@@ -365,6 +385,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
 
   resolveWebviewView(view: vscode.WebviewView) {
     this.view = view;
+    void vscode.commands.executeCommand('setContext', 'codebapu.chatOpened', true);
     // Set the page before the options: options alone would first render an
     // empty page, which VS Code flags as having no content security policy.
     view.webview.html = this.html(view.webview);
@@ -386,6 +407,13 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
           this.refreshContext();
           this.refreshSettings();
           void this.restore();
+          if (this.setup?.state) this.showSetup(this.setup.state);
+          break;
+        case 'mode':
+          if (m.mode === 'agent') void this.agentAdvice();
+          break;
+        case 'setupAction':
+          void this.setupAction(m.action);
           break;
         case 'setAutoApprove':
           void vscode.workspace
@@ -458,6 +486,69 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
 
   private post(msg: object) {
     void this.view?.webview.postMessage(msg);
+  }
+
+  /** Shows, or hides, the setup card for what is missing. */
+  showSetup(s: SetupState) {
+    const chatMissing = s.missing.filter((p) => p.role === 'chat');
+    const needed = s.usesOllama && (!s.ollama || chatMissing.length > 0);
+    this.post({
+      type: 'setup',
+      show: needed,
+      ollama: s.ollama,
+      installed: s.installed,
+      machine: s.machine,
+      missing: s.missing.map((p) => ({ model: p.model, role: p.role, size: (p.sizeBytes / 1e9).toFixed(1) + ' GB' })),
+    });
+    if (!needed && s.usesOllama && s.ollama) void this.refreshModels();
+  }
+
+  private async setupAction(action: string) {
+    if (action.startsWith('agentModel:')) {
+      const name = action.slice('agentModel:'.length);
+      await vscode.workspace.getConfiguration('codebapu.agent').update('model', name, vscode.ConfigurationTarget.Global);
+      this.post({ type: 'advice', level: 'muted', text: `Agent mode now uses ${name}.`, actions: [] });
+      return;
+    }
+    switch (action) {
+      case 'setup':
+        return vscode.commands.executeCommand('codebapu.setup');
+      case 'nvidia':
+        return vscode.commands.executeCommand('codebapu.useNvidia');
+      case 'guide':
+        return vscode.commands.executeCommand('codebapu.openWalkthrough');
+      case 'import':
+        return vscode.commands.executeCommand('codebapu.importRules');
+      case 'agentModel':
+        return vscode.commands.executeCommand('workbench.action.openSettings', 'codebapu.agent.model');
+    }
+  }
+
+  /** Agent mode with a model that tends to loop: say so once, and offer a way out. */
+  private async agentAdvice() {
+    if (providerKind() === 'nvidia') return;
+    try {
+      const report = await systemReport(this.ctx);
+      const agentModel = vscode.workspace.getConfiguration('codebapu.agent').get<string>('model') || (await resolveModel(this.ctx, report));
+      if (this.advised.has(agentModel)) return;
+      const m = report.models.find((x) => x.name === agentModel);
+      if (!m) return;
+      const text = agentAdviceText(m);
+      if (!text) return;
+      this.advised.add(agentModel);
+      const better = report.models.find((x) => x.tier === 'good' && x.supportsTools !== false && !agentAdviceText(x));
+      this.post({
+        type: 'advice',
+        text:
+          `${text}. ` +
+          (better
+            ? `${better.name} is installed and fits this machine; use it for Agent mode only, and keep ${agentModel} for chat.`
+            : 'Use NVIDIA’s cloud models for Agent mode, or a 14B+ coder on a machine with a 12 GB+ GPU. Chat, completions and Ctrl+I edits work well with this model.'),
+        actions: better ? [[`Use ${better.name} for Agent`, `agentModel:${better.name}`], ['Choose Another', 'agentModel']] : [['Use NVIDIA for Agent Mode', 'nvidia'], ['Set Agent Model', 'agentModel']],
+      });
+    } catch {
+      // The model server is not answering; the setup card covers that.
+    }
   }
 
   newChat() {
@@ -733,6 +824,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
 
   /** Agent mode: the engine reads, searches and proposes edits; each edit and command waits for the person. */
   private recordEdit(edit: EditProposal) {
+    this.onUsed();
     this.runEdits.push(edit);
     this.lastApply = Date.now();
   }
@@ -943,6 +1035,7 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
 <body>
 <main id="log" aria-live="polite">
   <section id="welcome">
+    <div id="setup" class="setup" hidden></div>
     <img src="${media('icon.svg')}" alt="" width="40" height="40">
     <h2>CodeBapu</h2>
     <p>Your Code. Your AI. Your Machine.</p>
@@ -984,11 +1077,18 @@ export function activate(ctx: vscode.ExtensionContext) {
   });
   const proposals = new ProposalDocs();
   const chat = new ChatViewProvider(ctx, project, proposals);
+  const rating = new Rating(ctx.globalState);
+  chat.onUsed = () => rating.used();
+  const usesOllama = () => {
+    const c = vscode.workspace.getConfiguration('codebapu');
+    return providerKind() === 'ollama' || (hybrid() && c.get<boolean>('local.enabled', true));
+  };
   const edits = new InlineEdits({
     engine: () => getEngine(ctx),
     model: () => resolveModel(ctx),
     ask: (text) => chat.ask(text),
     proposals,
+    accepted: () => rating.used(),
   });
   const completions = new InlineCompletions({
     engine: () => getEngine(ctx),
@@ -1014,10 +1114,38 @@ export function activate(ctx: vscode.ExtensionContext) {
     log: (t) => output.append(t),
     state: ctx.globalState,
   });
+  const setup = new Setup({
+    engine: () => getEngine(ctx),
+    usesOllama,
+    changed: () => {
+      chosenModel = undefined;
+      void chat.refreshModels();
+      completions.refresh();
+      project.start();
+    },
+    log: (t) => output.append(t),
+  });
+  chat.setup = setup;
+  setup.onChange((s) => chat.showSetup(s));
 
   ctx.subscriptions.push(
     output,
     { dispose: stopEngine },
+    setup,
+    vscode.commands.registerCommand('codebapu.setup', () => setup.run()),
+    vscode.commands.registerCommand('codebapu.pullModels', async () => {
+      const s = await setup.check();
+      if (!s?.ollama) return setup.run();
+      if (!s.missing.length) {
+        return void vscode.window.showInformationMessage(`The models picked for this machine are installed: ${s.pulls.map((p) => p.model).join(', ')}.`);
+      }
+      await setup.pull(s.missing, s);
+    }),
+    vscode.commands.registerCommand('codebapu.openWalkthrough', () =>
+      vscode.commands.executeCommand('workbench.action.openWalkthrough', 'sarvaiya.codebapu#start', false),
+    ),
+    vscode.commands.registerCommand('codebapu.importRules', () => importRules(project.root())),
+    vscode.commands.registerCommand('codebapu.completionAccepted', () => rating.used()),
     project,
     edits,
     ...edits.register(),
@@ -1210,6 +1338,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       else if (e.affectsConfiguration('codebapu.completions')) completions.render();
       const engineKeys = ['provider', 'endpoint', 'allowRemote', 'enginePath', 'local', 'contextLength', 'nvidia'];
       const engineChanged = engineKeys.some((k) => e.affectsConfiguration(`codebapu.${k}`));
+      if (engineChanged) setTimeout(() => void setup.check(), 500);
       if (!engineChanged && !e.affectsConfiguration('codebapu.model')) return;
       if (e.affectsConfiguration('codebapu.enginePath')) stopEngine();
       ready = undefined; // resend settings on next use
@@ -1222,6 +1351,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     }),
   );
   project.start();
+  void setup.check();
 }
 
 export function deactivate() {

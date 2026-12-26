@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Guided setup:** run *CodeBapu: Set Up Local Models*, or click *Set up local models* in the chat. It finds, starts or installs Ollama, then downloads a chat, completion and search model picked for your RAM and GPU. You see the sizes first, and a progress bar while they download.
+- **Get started guide:** a four-step walkthrough. Its steps tick themselves off as you finish them.
+- **Status bar:** a CodeBapu item opens the chat. It shows *Set up CodeBapu* while something is missing.
+- **Agent mode stops when it is stuck:** after the same command fails twice, or three commands fail with no edit in between. It shows the last error and asks you how to go on.
+- **Larger context for Agent mode:** with Ollama, each run uses up to a 32K context, as much as fits your memory, instead of Ollama's 4K default, which cut agent prompts short without warning.
+- **Agent-mode warning:** with a model under 14B, or one without native tool calls, CodeBapu says so once. If a bigger installed model fits, one click makes it the Agent-mode model; otherwise it offers NVIDIA's cloud.
+- **Hardware report:** a new *Good for* column shows which models can do completions and Agent mode.
+- **Import rules from other assistants:** brings in rules from Continue, Cline, Roo Code, Kilo Code, Cursor, Windsurf and Copilot, and the Ollama models from Continue's config.
+- **Rating prompt:** CodeBapu asks for a rating once, after a week and ten kept completions or edits. The counts stay on your machine.
+- **Marketplace listing:** a clearer name and description, a privacy table, and a section for people coming from Continue, Roo Code or Tabby.
+
 ## 0.1.4
 
 - The Marketplace page shows the extension at work: a demo GIF and screenshots.

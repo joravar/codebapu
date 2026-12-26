@@ -173,7 +173,8 @@ export class InlineCompletions implements vscode.InlineCompletionItemProvider, v
         this.lastError = '';
       }
       if (token.isCancellationRequested || !result.text) return;
-      return [new vscode.InlineCompletionItem(result.text, new vscode.Range(pos, pos))];
+      // The command runs only when the completion is accepted.
+      return [new vscode.InlineCompletionItem(result.text, new vscode.Range(pos, pos), { title: '', command: 'codebapu.completionAccepted' })];
     } catch (err) {
       this.fail(err as Error);
       return;
