@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Installs on VS Code 1.106 and later (was 1.150).
+- Also published to Open VSX, for Cursor, Windsurf and VSCodium.
+
 ## 0.1.2
 
 - With auto-apply edits on, fixers and formatters (`cargo clippy --fix`, `cargo fmt`, `eslint --fix`, `prettier --write`, `black`, `ruff`, `go fmt`...) run without asking, like other edits.

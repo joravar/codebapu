@@ -37,11 +37,12 @@
   "pricing": "Free",
   "publisher": "sarvaiya",
   "engines": {
-    "vscode": "^1.150.0"
+    "vscode": "^1.106.0"
   },
   "categories": [
     "AI",
-    "Programming Languages"
+    "Chat",
+    "Machine Learning"
   ],
   "main": "./out/extension.js",
   "activationEvents": [
