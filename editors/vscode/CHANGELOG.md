@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- The Marketplace page shows the extension at work: a demo GIF and screenshots.
+
 ## 0.1.3
 
 - Installs on VS Code 1.106 and later (was 1.150).
