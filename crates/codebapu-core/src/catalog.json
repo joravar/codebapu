@@ -1,0 +1,18 @@
+{
+  "_comment": "Models CodeBapu suggests downloading, by role. Largest first within a role. sizeGb is the Ollama download. agent: calls tools well enough for Agent mode. Update this file each release as better local models ship. gpuOnly: too slow on a CPU (dense models over ~8B; mixture-of-experts models are fine).",
+  "chat": [
+    { "model": "qwen3-coder:30b", "sizeGb": 18.6, "params": 30.5, "agent": true, "note": "a 30B mixture-of-experts coder that calls tools well and stays fast, since only 3B parameters run per token" },
+    { "model": "qwen2.5-coder:14b", "sizeGb": 9.0, "params": 14.8, "agent": true, "gpuOnly": true, "note": "the smallest coder that is dependable in Agent mode" },
+    { "model": "qwen2.5-coder:7b", "sizeGb": 4.7, "params": 7.6, "agent": false, "note": "good for chat, explanations and single-function edits" },
+    { "model": "qwen2.5-coder:3b", "sizeGb": 1.9, "params": 3.1, "agent": false, "note": "a small coder for machines with little memory" },
+    { "model": "qwen2.5-coder:1.5b", "sizeGb": 1.0, "params": 1.5, "agent": false, "note": "the smallest useful coder" }
+  ],
+  "completion": [
+    { "model": "qwen2.5-coder:3b", "sizeGb": 1.9, "params": 3.1, "gpuOnly": true, "note": "better completions, fast enough on a GPU" },
+    { "model": "qwen2.5-coder:1.5b", "sizeGb": 1.0, "params": 1.5, "note": "fast fill-in-the-middle completions, even on a CPU" },
+    { "model": "qwen2.5-coder:0.5b", "sizeGb": 0.4, "params": 0.5, "note": "the fastest completions, for machines with under 8 GB of RAM" }
+  ],
+  "embedding": [
+    { "model": "embeddinggemma", "sizeGb": 0.6, "note": "lets chat and the agent search the workspace by meaning" }
+  ]
+}

@@ -53,6 +53,13 @@ pub struct ModelInfo {
     /// The context, in tokens, the server runs the model with.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_length: Option<u64>,
+    /// The longest context the model was trained for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trained_context: Option<u64>,
+    /// Whether the model calls tools natively (Agent mode needs this, or
+    /// falls back to reading tool calls from its text). None when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_tools: Option<bool>,
 }
 
 /// A fill-in-the-middle request, already shaped by [`crate::completion`].

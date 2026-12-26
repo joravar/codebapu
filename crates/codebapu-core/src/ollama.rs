@@ -31,6 +31,7 @@ pub const DEFAULT_CONTEXT: u64 = 4096;
 pub(crate) struct Shape {
     pub kv_bytes_per_token: Option<u64>,
     pub context_length: Option<u64>,
+    pub trained_context: Option<u64>,
 }
 
 /// Reads the attention cache size per token and the context the model runs
@@ -59,7 +60,7 @@ pub(crate) fn shape_from_show(show: &Value) -> Shape {
         (None, Some(t)) => Some(t.min(DEFAULT_CONTEXT)),
         (None, None) => kv_bytes_per_token.map(|_| DEFAULT_CONTEXT),
     };
-    Shape { kv_bytes_per_token, context_length }
+    Shape { kv_bytes_per_token, context_length, trained_context: trained }
 }
 
 impl OllamaProvider {
@@ -102,6 +103,53 @@ impl OllamaProvider {
     }
 }
 
+/// Progress of an `ollama pull`: what it is doing, and bytes done of the layer it is on.
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
+pub struct PullProgress {
+    #[serde(default)]
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    #[serde(default, skip_serializing)]
+    error: Option<String>,
+}
+
+/// Downloads a model into the Ollama server at `endpoint` (`/api/pull`),
+/// reporting progress as it goes.
+pub async fn pull_model(
+    endpoint: &str,
+    model: &str,
+    mut progress: impl FnMut(&PullProgress) + Send,
+) -> Result<(), ProviderError> {
+    let client = reqwest::Client::new();
+    let url = format!("{}/api/pull", endpoint.trim_end_matches('/'));
+    let resp = client.post(url).json(&json!({ "model": model, "stream": true })).send().await?;
+    let mut lines = std::pin::pin!(lines(check_status(resp).await?));
+    let mut last = String::new();
+    while let Some(line) = lines.try_next().await? {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let p: PullProgress = serde_json::from_str(&line)?;
+        if let Some(e) = p.error {
+            return Err(ProviderError::Api(e));
+        }
+        last.clone_from(&p.status);
+        progress(&p);
+    }
+    if last == "success" { Ok(()) } else { Err(ProviderError::Api(format!("the download stopped early ({last})"))) }
+}
+
+/// True when an Ollama server answers at `endpoint`.
+pub async fn ollama_running(endpoint: &str) -> bool {
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(3)).build();
+    let Ok(client) = client else { return false };
+    let url = format!("{}/api/version", endpoint.trim_end_matches('/'));
+    client.get(url).send().await.is_ok_and(|r| r.status().is_success())
+}
+
 #[derive(Deserialize)]
 struct Tags {
     models: Vec<Tag>,
@@ -129,6 +177,7 @@ struct TagDetails {
 impl From<Tag> for ModelInfo {
     fn from(t: Tag) -> Self {
         let supports_fim = t.capabilities.as_ref().map(|c| c.iter().any(|x| x == "insert"));
+        let supports_tools = t.capabilities.as_ref().map(|c| c.iter().any(|x| x == "tools"));
         let embedding_only = t
             .capabilities
             .as_ref()
@@ -140,6 +189,7 @@ impl From<Tag> for ModelInfo {
             parameter_size: details.as_ref().and_then(|d| d.parameter_size.clone()).filter(|s| !s.is_empty()),
             quantization: details.and_then(|d| d.quantization_level).filter(|s| !s.is_empty()),
             supports_fim,
+            supports_tools,
             embedding_only,
             ..Default::default()
         }
@@ -273,6 +323,7 @@ impl Provider for OllamaProvider {
             .map(|(t, shape)| ModelInfo {
                 kv_bytes_per_token: shape.kv_bytes_per_token,
                 context_length: shape.context_length,
+                trained_context: shape.trained_context,
                 ..ModelInfo::from(t)
             })
             .collect())

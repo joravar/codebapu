@@ -26,12 +26,13 @@ pub use edit::{edit_messages, extract_code, EditRequest};
 pub use config::{build_provider, ProviderConfig, ProviderKind, NVIDIA_DEFAULT_MODEL, NVIDIA_ENDPOINT};
 pub use error::ProviderError;
 pub use fit::{
-    assess, build_report, estimate_need, recommend, recommend_completion, FitTier, ModelFit, Placement, SystemReport,
-    SMALL_COMPLETION_MODEL,
+    agent_advice, agent_context, assess, build_report, estimate_need, parameters_billions, recommend,
+    recommend_completion, setup_plan, FitTier, ModelFit, Placement, Pull, SetupPlan, SystemReport,
+    AGENT_MIN_BILLIONS, SMALL_COMPLETION_MODEL,
 };
 pub use hardware::{detect as detect_hardware, Gpu, Hardware};
 pub use history::{make_title, Conversation, ConversationStore, ConversationSummary, StoredMessage};
-pub use ollama::OllamaProvider;
+pub use ollama::{ollama_running, pull_model, OllamaProvider, PullProgress};
 pub use openai::OpenAiCompatibleProvider;
 pub use index::{Chunk, Hit, Index, IndexStatus};
 pub use workspace::{TextMatch, Workspace};

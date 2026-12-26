@@ -254,6 +254,46 @@ fn truncate_tail(s: &str, max: usize) -> String {
     format!("… ({} characters cut)\n{tail}", count - max)
 }
 
+/// Failing commands since the files last changed. Small local models keep
+/// trying variations of a command that cannot work; past a point, asking the
+/// person is cheaper than another guess.
+#[derive(Default)]
+struct Stuck {
+    commands: Vec<String>,
+    last_output: String,
+}
+
+impl Stuck {
+    /// Commands that may fail in a row, with no edit between, before the run stops.
+    const LIMIT: usize = 3;
+
+    /// Records a failed command. True when the run should stop: the same
+    /// command failed twice, or `LIMIT` commands failed in a row.
+    fn failed(&mut self, command: &str, output: &str) -> bool {
+        let again = self.commands.iter().any(|c| c == command);
+        self.commands.push(command.to_owned());
+        self.last_output = output.to_owned();
+        again || self.commands.len() >= Self::LIMIT
+    }
+
+    fn message(&self) -> String {
+        let n = self.commands.len();
+        let list = self.commands.iter().map(|c| format!("- `{c}`")).collect::<Vec<_>>().join("\n");
+        let output = truncate_tail(self.last_output.trim(), 1_500);
+        let what = if n == 2 && self.commands[0] == self.commands[1] {
+            "The same command failed twice".to_owned()
+        } else {
+            format!("{n} commands failed in a row")
+        };
+        format!(
+            "I stopped instead of guessing again: {what}, and I have not changed any files since.\n\n{list}\n\n\
+             The last one said:\n\n```\n{output}\n```\n\n\
+             Tell me what to try, or fix the cause and say \"continue\". Larger models get unstuck more often: \
+             set codebapu.agent.model to a 14B+ coder, or use NVIDIA's cloud models for Agent mode."
+        )
+    }
+}
+
 /// What a tool returns: text for the model, and a short line for the person.
 struct Outcome {
     ok: bool,
@@ -304,6 +344,7 @@ impl Agent<'_> {
         let mut messages = vec![AgentMessage::new("system", system)];
         messages.extend(conversation);
         let mut repeats: HashMap<String, usize> = HashMap::new();
+        let mut stuck = Stuck::default();
 
         let limit = if self.max_steps == 0 { usize::MAX } else { self.max_steps };
         for _ in 0..limit {
@@ -337,7 +378,13 @@ impl Agent<'_> {
                 if outcome.ok && matches!(call.name.as_str(), "edit_file" | "write_file") {
                     // The files changed: running the tests again is progress, not a loop.
                     repeats.clear();
+                    stuck = Stuck::default();
                 }
+                let give_up = if call.name == "run_command" && !outcome.ok && outcome.summary != "declined" {
+                    stuck.failed(arg(&call.arguments, "command").unwrap_or("").trim(), &outcome.for_model)
+                } else {
+                    false
+                };
                 self.host.event(AgentEvent::ToolEnd {
                     tool: call.name.clone(),
                     label,
@@ -348,6 +395,9 @@ impl Agent<'_> {
                 result.tool_name = Some(call.name.clone());
                 result.tool_call_id = call.id.clone();
                 messages.push(result);
+                if give_up {
+                    return Ok(stuck.message());
+                }
             }
         }
         Ok(format!(
@@ -980,6 +1030,38 @@ Done.");
         let answer = rt.block_on(agent.run(vec![AgentMessage::new("user", "loop")])).unwrap();
         assert!(answer.contains("stopped after 4 steps"), "{answer}");
         assert!(host.events.lock().unwrap()[2].contains("already made twice"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn stops_when_commands_keep_failing() {
+        let (ws, dir) = temp_workspace("agent-stuck");
+        let run = |c: &str| call("run_command", json!({ "command": c }));
+        // Three different failing commands, with only a read between them.
+        let provider = Script(Mutex::new(vec![
+            run("exit 3"),
+            call("read_file", json!({ "path": "src/lib.rs" })),
+            run("exit 4"),
+            run("exit 5"),
+            run("exit 6"),
+        ]));
+        let host = Host { approve: true, edits: Mutex::new(vec![]), events: Mutex::new(vec![]) };
+        let agent = Agent { provider: &provider, model: "m", ws: &ws, search: None, host: &host, max_steps: 10, ask_every_command: false, allowed_commands: &[], trust_file_commands: false };
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let answer = rt.block_on(agent.run(vec![AgentMessage::new("user", "fix the tests")])).unwrap();
+        assert!(answer.contains("3 commands failed in a row"), "{answer}");
+        assert!(answer.contains("`exit 5`") && !answer.contains("exit 6"), "{answer}");
+
+        // The same failing command twice stops at once; an applied edit resets the count.
+        let provider = Script(Mutex::new(vec![
+            run("exit 3"),
+            call("edit_file", json!({ "path": "src/lib.rs", "old_text": "    a + b", "new_text": "    b + a" })),
+            run("exit 3"),
+            run("exit 3"),
+        ]));
+        let agent = Agent { provider: &provider, ..agent };
+        let answer = rt.block_on(agent.run(vec![AgentMessage::new("user", "again")])).unwrap();
+        assert!(answer.contains("The same command failed twice"), "{answer}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -291,17 +291,18 @@ pub fn build_report(hardware: Hardware, models: Vec<ModelInfo>, running: Vec<Run
         ),
     }
 
-    md.push_str("## Installed models\n\n| Model | Parameters | Quantization | File | Fit | Details |\n|---|---|---|---|---|---|\n");
+    md.push_str("## Installed models\n\n| Model | Parameters | Quantization | File | Fit | Good for | Details |\n|---|---|---|---|---|---|---|\n");
     for f in &fits {
         let m = &f.model;
         let _ = writeln!(
             md,
-            "| {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} |",
             m.name,
             m.parameter_size.as_deref().unwrap_or("–"),
             m.quantization.as_deref().unwrap_or("–"),
             m.size_bytes.map(gb).unwrap_or_else(|| "–".into()),
             tier_mark(f.tier),
+            uses(m),
             f.reason
         );
     }
@@ -328,6 +329,8 @@ pub fn build_report(hardware: Hardware, models: Vec<ModelInfo>, running: Vec<Run
          - ✓ **good**: fits in GPU memory, or uses at most half the RAM.\n\
          - ⚠ **tight**: uses 50–80% of the RAM. It runs, but other programs may slow down.\n\
          - ✕ **too big**: over 80% of the RAM. Likely to swap heavily or fail to load.\n\n\
+         *Good for*: **completions** needs fill-in-the-middle support; **agent** needs native tool calls \
+         and about 14B parameters or more, or Agent mode tends to loop.\n\n\
          With no model set, CodeBapu uses the largest coding model rated good. \
          Larger contexts than the default need more memory than this estimate.\n",
     );
@@ -345,6 +348,195 @@ pub fn build_report(hardware: Hardware, models: Vec<ModelInfo>, running: Vec<Run
         embedding_recommended,
         markdown: md,
     }
+}
+
+/// Billions of parameters, from a size such as "7.6B" or "494M".
+pub fn parameters_billions(model: &ModelInfo) -> Option<f64> {
+    let p = model.parameter_size.as_deref()?.trim();
+    let (num, scale) = match p.chars().last()? {
+        'B' | 'b' => (&p[..p.len() - 1], 1.0),
+        'M' | 'm' => (&p[..p.len() - 1], 0.001),
+        _ => (p, 1.0),
+    };
+    num.trim().parse::<f64>().ok().map(|n| n * scale)
+}
+
+/// Agent mode below this size tends to loop or describe changes instead of making them.
+pub const AGENT_MIN_BILLIONS: f64 = 14.0;
+
+/// The context an Agent-mode run should use when the person has not set one:
+/// the agent's instructions, tool definitions and file contents overflow
+/// Ollama's 4K default, which then cuts the prompt silently. Picks the
+/// largest of 32K, 16K and 8K that keeps the model rated good on this
+/// machine and that the model was trained for.
+pub fn agent_context(model: &ModelInfo, hw: &Hardware) -> u64 {
+    let base = model.context_length.unwrap_or(crate::ollama::DEFAULT_CONTEXT);
+    if model.kv_bytes_per_token.is_none() {
+        // Cannot estimate the cache: a moderate step up only.
+        return base.max(8192).min(model.trained_context.unwrap_or(8192));
+    }
+    let trained = model.trained_context.unwrap_or(u64::MAX);
+    for ctx in [32_768u64, 16_384, 8_192] {
+        if ctx > trained || ctx <= base {
+            continue;
+        }
+        let sized = ModelInfo { context_length: Some(ctx), ..model.clone() };
+        if assess(&sized, hw).tier == FitTier::Good {
+            return ctx;
+        }
+    }
+    base
+}
+
+/// Why Agent mode may not work well with this model, if it may not.
+pub fn agent_advice(model: &ModelInfo) -> Option<String> {
+    if model.embedding_only {
+        return Some(format!("{} is an embedding model and cannot run Agent mode", model.name));
+    }
+    if model.supports_tools == Some(false) {
+        return Some(format!(
+            "{} does not call tools natively, so Agent mode has to read tool calls from its text and often fails",
+            model.name
+        ));
+    }
+    let b = parameters_billions(model)?;
+    (b < AGENT_MIN_BILLIONS).then(|| {
+        format!(
+            "{} has {b:.1}B parameters; models under {AGENT_MIN_BILLIONS:.0}B often loop or describe changes instead of making them in Agent mode",
+            model.name
+        )
+    })
+}
+
+/// What a model can be used for, for the report.
+fn uses(m: &ModelInfo) -> String {
+    if m.embedding_only {
+        return "search".into();
+    }
+    let mut u = vec!["chat"];
+    if m.supports_fim == Some(true) {
+        u.push("completions");
+    }
+    if agent_advice(m).is_none() && m.supports_tools != Some(false) && m.parameter_size.is_some() {
+        u.push("agent");
+    }
+    u.join(", ")
+}
+
+// ------------------------------------------------------------------ setup
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogEntry {
+    model: String,
+    size_gb: f64,
+    #[serde(default)]
+    agent: bool,
+    #[serde(default)]
+    gpu_only: bool,
+    note: String,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct Catalog {
+    chat: Vec<CatalogEntry>,
+    completion: Vec<CatalogEntry>,
+    embedding: Vec<CatalogEntry>,
+}
+
+fn catalog() -> Catalog {
+    serde_json::from_str(include_str!("catalog.json")).expect("catalog.json is valid")
+}
+
+/// One model the setup suggests downloading.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pull {
+    pub model: String,
+    /// "chat", "completion" or "embedding".
+    pub role: &'static str,
+    pub size_bytes: u64,
+    pub installed: bool,
+    pub why: String,
+}
+
+/// What to download so CodeBapu works well on this machine.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupPlan {
+    pub pulls: Vec<Pull>,
+    /// The chat model can run Agent mode well.
+    pub agent_ok: bool,
+    /// When it cannot: what to do instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_note: Option<String>,
+    /// One line about the machine, e.g. "32 GB RAM, no GPU".
+    pub machine: String,
+}
+
+/// Memory a model may use and still be rated good: most of the GPU, or half the RAM.
+fn budget(hw: &Hardware) -> (u64, bool) {
+    match hw.best_gpu() {
+        Some(g) if !g.unified => ((g.memory_bytes as f64 * 0.9) as u64, true),
+        Some(g) => (((g.memory_bytes.max(hw.ram_total_bytes)) as f64 * 0.5) as u64, true),
+        None => (hw.ram_total_bytes / 2, false),
+    }
+}
+
+fn need_for(size_gb: f64) -> u64 {
+    // Weights plus 5%, about 0.75 GB of cache for an 8K context, and the runtime.
+    (size_gb * 1.05 * GIB) as u64 + (768 << 20) + OVERHEAD_BYTES
+}
+
+/// The models to download for chat, completions and search on this machine,
+/// marking the ones already installed (`installed` holds model names).
+pub fn setup_plan(hw: &Hardware, installed: &[String]) -> SetupPlan {
+    let cat = catalog();
+    let (room, gpu) = budget(hw);
+    let has = |m: &str| {
+        installed.iter().any(|i| i == m || i.strip_suffix(":latest") == Some(m) || m.strip_suffix(":latest") == Some(i))
+    };
+    let pick = |list: &[CatalogEntry], gpu_ok: bool| -> Option<CatalogEntry> {
+        list.iter()
+            .find(|e| (!e.gpu_only || gpu_ok) && need_for(e.size_gb) <= room)
+            .or_else(|| list.last())
+            .cloned()
+    };
+    let mut pulls = vec![];
+    let mut add = |e: &CatalogEntry, role: &'static str| {
+        pulls.push(Pull {
+            model: e.model.clone(),
+            role,
+            size_bytes: (e.size_gb * 1e9) as u64,
+            installed: has(&e.model),
+            why: e.note.clone(),
+        });
+    };
+    let chat = pick(&cat.chat, gpu);
+    if let Some(e) = &chat {
+        add(e, "chat");
+    }
+    let small_ram = hw.ram_total_bytes < 8 * (1 << 30);
+    let completion = if small_ram { cat.completion.last().cloned() } else { pick(&cat.completion, gpu) };
+    if let Some(e) = completion.filter(|c| Some(&c.model) != chat.as_ref().map(|c| &c.model)) {
+        add(&e, "completion");
+    }
+    if let Some(e) = cat.embedding.first() {
+        add(e, "embedding");
+    }
+    let agent_ok = chat.as_ref().is_some_and(|c| c.agent);
+    let agent_note = (!agent_ok).then(|| {
+        let best = cat.chat.iter().rev().find(|e| e.agent).map(|e| e.model.as_str()).unwrap_or("a 14B+ coder");
+        format!(
+            "Agent mode needs a bigger model than fits comfortably here (at least {best}). \
+             Use it for chat, completions and single edits, and switch Agent mode to NVIDIA's cloud models with your own key."
+        )
+    });
+    let gpu_text = match hw.best_gpu() {
+        Some(g) => format!("{} ({})", g.name, gb(g.memory_bytes)),
+        None => "no GPU".into(),
+    };
+    SetupPlan { pulls, agent_ok, agent_note, machine: format!("{} RAM, {gpu_text}", gb(hw.ram_total_bytes)) }
 }
 
 #[cfg(test)]
@@ -465,6 +657,60 @@ mod tests {
         assert_eq!(recommend(&fits).unwrap().0.model.name, "mid");
         let none: Vec<_> = [model("huge", 30.0)].iter().map(|m| assess(m, &h)).collect();
         assert!(recommend(&none).is_none());
+    }
+
+    #[test]
+    fn agent_context_grows_while_it_fits() {
+        let mut m = model("qwen2.5-coder:7b", 4.4);
+        m.kv_bytes_per_token = Some(57_344); // qwen2.5 7B: 28 layers, 4 KV heads, 128+128 dims
+        m.context_length = Some(4096);
+        m.trained_context = Some(32_768);
+        // 32 GB of RAM: a 32K cache (~1.8 GB) still uses under half.
+        assert_eq!(agent_context(&m, &hw(32, vec![])), 32_768);
+        // 12 GB: 32K would pass half the RAM, 16K does not.
+        assert_eq!(agent_context(&m, &hw(12, vec![])), 16_384);
+        // Trained for 8K only.
+        m.trained_context = Some(8192);
+        assert_eq!(agent_context(&m, &hw(32, vec![])), 8192);
+        // Already set higher by the person: keep theirs.
+        m.trained_context = Some(131_072);
+        m.context_length = Some(65_536);
+        assert_eq!(agent_context(&m, &hw(32, vec![])), 65_536);
+    }
+
+    #[test]
+    fn advises_against_small_agent_models() {
+        let mut m = model("qwen2.5-coder:7b", 4.4);
+        m.parameter_size = Some("7.6B".into());
+        assert!(agent_advice(&m).unwrap().contains("7.6B"));
+        m.parameter_size = Some("30.5B".into());
+        assert!(agent_advice(&m).is_none());
+        m.supports_tools = Some(false);
+        assert!(agent_advice(&m).unwrap().contains("tools"));
+        m.parameter_size = Some("494M".into());
+        assert_eq!(parameters_billions(&m), Some(0.494));
+    }
+
+    #[test]
+    fn plans_downloads_for_the_machine() {
+        // CPU-only laptop with 32 GB: 7B chat, 1.5B completions, embeddings; no agent.
+        let plan = setup_plan(&hw(32, vec![]), &["qwen2.5-coder:7b".into(), "embeddinggemma:latest".into()]);
+        let names: Vec<_> = plan.pulls.iter().map(|p| (p.model.as_str(), p.role, p.installed)).collect();
+        assert_eq!(
+            names,
+            [("qwen2.5-coder:7b", "chat", true), ("qwen2.5-coder:1.5b", "completion", false), ("embeddinggemma", "embedding", true)]
+        );
+        assert!(!plan.agent_ok && plan.agent_note.is_some());
+        // 24 GB GPU: the 30B agent model and the 3B completion model.
+        let gpu = Gpu { name: "RTX 4090".into(), memory_bytes: 24 * G, unified: false };
+        let plan = setup_plan(&hw(64, vec![gpu]), &[]);
+        assert_eq!(plan.pulls[0].model, "qwen3-coder:30b");
+        assert_eq!(plan.pulls[1].model, "qwen2.5-coder:3b");
+        assert!(plan.agent_ok);
+        // 4 GB of RAM: the smallest of each.
+        let plan = setup_plan(&hw(4, vec![]), &[]);
+        assert_eq!(plan.pulls[0].model, "qwen2.5-coder:1.5b");
+        assert_eq!(plan.pulls[1].model, "qwen2.5-coder:0.5b");
     }
 
     #[test]

@@ -202,7 +202,7 @@ async fn update(st: &State, tx: &Out, p: UpdateParams) -> Result<Value, String> 
 async fn run_agent(st: Arc<State>, tx: Out, run: Value, p: AgentParams) -> Result<Value, String> {
     let ws = workspace(&st).await?;
     ws.set_overlays(p.overlays);
-    let provider = current_provider(&st).await?;
+    let (provider, context) = crate::agent_provider(&st, &p.model).await?;
     let has_index = st.index.read().await.as_ref().is_some_and(|i| i.status().chunks > 0);
     let search = ServerSearch(st.clone());
     let host = EditorHost { st: st.clone(), tx, run };
@@ -218,7 +218,7 @@ async fn run_agent(st: Arc<State>, tx: Out, run: Value, p: AgentParams) -> Resul
         trust_file_commands: p.trust_file_commands,
     };
     let text = agent.run(p.messages).await?;
-    Ok(json!({ "text": text, "finishReason": "stop" }))
+    Ok(json!({ "text": text, "finishReason": "stop", "contextLength": context }))
 }
 
 /// Rewrites a selection (or writes code at the cursor): streams `chat/delta`

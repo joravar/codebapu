@@ -15,6 +15,8 @@
 //!   history/delete          {id}                            -> null
 //!   history/clear           {}                              -> {deleted}
 //!   shutdown                {}                              -> null
+//!   setup/plan              {}                              -> {ollama, endpoint, plan: SetupPlan}  (what to download here)
+//!   models/pull             {model}                         -> null; notifies pull/progress {id, model, status, completed?, total?}
 //!   edit, git/*, workspace/*, index/*, agent/*: see project.rs
 //! Requests from the engine to the editor (the editor answers with the same id):
 //!   agent/approveEdit, agent/approveCommand, editor/problems
@@ -38,8 +40,9 @@ use std::{
 };
 
 use codebapu_core::{
-    build_provider, build_report, clean_completion, Delta, detect_hardware, fim_request, plan_completion, ChatRequest,
-    CompletionRequest, Conversation, ConversationStore, Index, Provider, ProviderConfig, Workspace,
+    build_provider, build_report, clean_completion, Delta, detect_hardware, fim_request, ollama_running, plan_completion,
+    pull_model, setup_plan, ChatRequest, CompletionRequest, Conversation, ConversationStore, Index, Provider,
+    ProviderConfig, ProviderKind, Workspace,
 };
 use futures::StreamExt;
 use serde::Deserialize;
@@ -63,7 +66,7 @@ struct Incoming {
     error: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct ConfigureParams {
     provider: ProviderConfig,
     #[serde(default)]
@@ -125,6 +128,8 @@ struct State {
     local: RwLock<Option<Arc<dyn Provider>>>,
     /// The chat context length the editor asked for, for memory estimates.
     context_length: RwLock<Option<u32>>,
+    /// The settings `provider` and `local` were built from.
+    config: RwLock<Option<ConfigureParams>>,
     running: Mutex<HashMap<String, AbortHandle>>,
     completions: Mutex<CompletionCache>,
     history: RwLock<Option<Arc<ConversationStore>>>,
@@ -291,6 +296,65 @@ async fn system_report(p: Arc<dyn Provider>, context: Option<u32>) -> Result<Val
     serde_json::to_value(build_report(hardware, models, running)).map_err(|e| e.to_string())
 }
 
+#[derive(Deserialize)]
+struct PullParams {
+    model: String,
+}
+
+/// The Ollama server models are downloaded into: the local one when chat
+/// uses the cloud, else the main one when it is Ollama.
+async fn ollama_endpoint(st: &State) -> Option<String> {
+    let cfg = st.config.read().await.clone()?;
+    [cfg.local, Some(cfg.provider)]
+        .into_iter()
+        .flatten()
+        .find(|c| c.kind == ProviderKind::Ollama)
+        .map(|c| if c.endpoint.is_empty() { "http://localhost:11434".to_owned() } else { c.endpoint })
+}
+
+/// Whether Ollama answers, and the models to download for this machine.
+async fn plan_setup(st: &State) -> Result<Value, String> {
+    let endpoint = ollama_endpoint(st).await;
+    let running = match &endpoint {
+        Some(e) => ollama_running(e).await,
+        None => false,
+    };
+    let installed: Vec<String> = if running {
+        match local_provider(st).await {
+            Ok(p) => p.list_models().await.map(|m| m.into_iter().map(|m| m.name).collect()).unwrap_or_default(),
+            Err(_) => vec![],
+        }
+    } else {
+        vec![]
+    };
+    let hardware = tokio::task::spawn_blocking(detect_hardware).await.map_err(|e| e.to_string())??;
+    let plan = setup_plan(&hardware, &installed);
+    Ok(json!({ "ollama": running, "endpoint": endpoint, "plan": plan }))
+}
+
+/// The provider for an Agent-mode run. With Ollama and no context length
+/// set, the run gets a larger context sized to this machine, since the
+/// agent's prompt and tools overflow Ollama's 4K default.
+pub(crate) async fn agent_provider(st: &State, model: &str) -> Result<(Arc<dyn Provider>, Option<u64>), String> {
+    let provider = current_provider(st).await?;
+    let Some(mut cfg) = st.config.read().await.clone().map(|c| c.provider) else { return Ok((provider, None)) };
+    if cfg.kind != ProviderKind::Ollama || cfg.context_length.is_some_and(|c| c > 0) {
+        return Ok((provider, None));
+    }
+    let (models, hardware) = tokio::join!(provider.list_models(), tokio::task::spawn_blocking(detect_hardware));
+    let (Ok(models), Ok(Ok(hardware))) = (models, hardware) else { return Ok((provider, None)) };
+    let Some(info) = models.iter().find(|m| m.name == model || m.name.strip_suffix(":latest") == Some(model)) else {
+        return Ok((provider, None));
+    };
+    let ctx = codebapu_core::agent_context(info, &hardware);
+    if ctx <= info.context_length.unwrap_or(4096) {
+        return Ok((provider, None));
+    }
+    cfg.context_length = Some(ctx as u32);
+    let sized = build_provider(&cfg).map_err(|e| e.to_string())?;
+    Ok((sized, Some(ctx)))
+}
+
 async fn handle(msg: Incoming, st: Arc<State>, tx: Out) {
     let id = msg.id;
     let Some(method) = msg.method else {
@@ -312,10 +376,11 @@ async fn handle(msg: Incoming, st: Arc<State>, tx: Out) {
                 .and_then(|p| {
                     let main = build_provider(&p.provider).map_err(|e| e.to_string())?;
                     let local = p.local.as_ref().map(build_provider).transpose().map_err(|e| e.to_string())?;
-                    Ok((main, local, p.provider.context_length.filter(|&c| c > 0)))
+                    Ok((main, local, p.provider.context_length.filter(|&c| c > 0), p))
                 });
             let result = match result {
-                Ok((provider, local, context)) => {
+                Ok((provider, local, context, config)) => {
+                    *st.config.write().await = Some(config);
                     *st.context_length.write().await = context;
                     *st.provider.write().await = Some(provider);
                     *st.local.write().await = local;
@@ -382,6 +447,33 @@ async fn handle(msg: Incoming, st: Arc<State>, tx: Out) {
                 handle.abort();
                 reply(&tx, Some(p.id), Ok(json!({ "finishReason": "cancelled" })));
             }
+        }
+        "setup/plan" => {
+            let st = st.clone();
+            tokio::spawn(async move { reply(&tx, id, plan_setup(&st).await) });
+        }
+        "models/pull" => {
+            let Some(id) = id else { return };
+            let model = match parse::<PullParams>(msg.params) {
+                Ok(p) => p.model,
+                Err(e) => return reply(&tx, Some(id), Err(e)),
+            };
+            let Some(endpoint) = ollama_endpoint(&st).await else {
+                return reply(&tx, Some(id), Err("downloading models needs Ollama; it is not the provider in use".into()));
+            };
+            let (id2, tx2) = (id.clone(), tx.clone());
+            spawn_cancellable(&st, tx, id, async move {
+                pull_model(&endpoint, &model, |p| {
+                    let mut params = json!(p);
+                    params["id"] = id2.clone();
+                    params["model"] = json!(model);
+                    let _ = tx2.send(json!({ "jsonrpc": "2.0", "method": "pull/progress", "params": params }));
+                })
+                .await
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+            })
+            .await;
         }
         m if m.starts_with("history/") => {
             let method = m.to_owned();
